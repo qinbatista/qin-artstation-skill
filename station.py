@@ -1,0 +1,111 @@
+"""Command line for local style and layer work."""
+import argparse
+import json
+from pathlib import Path
+import sqlite3
+import sys
+
+from artstation import generation, splitting
+from artstation.library import Library, MAX_BYTES, ROOT
+
+
+def parser():
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--cache", type=Path, help="Use an independent library with default subdirectories")
+    sub = cli.add_subparsers(dest="command", required=True)
+    serve = sub.add_parser("serve")
+    serve.add_argument("--port", type=int, default=8765)
+    create = sub.add_parser("create")
+    create.add_argument("name")
+    create.add_argument("--notes", default="")
+    sub.add_parser("list")
+    sub.add_parser("show").add_argument("style")
+    edit = sub.add_parser("update")
+    edit.add_argument("style")
+    edit.add_argument("--revision", type=int, required=True)
+    edit.add_argument("--name")
+    edit.add_argument("--notes")
+    edit.add_argument("--comment", default="")
+    edit.add_argument("--enable", action="append", default=[])
+    edit.add_argument("--disable", action="append", default=[])
+    add = sub.add_parser("add")
+    add.add_argument("style")
+    add.add_argument("files", type=Path, nargs="+")
+    sub.add_parser("promote").add_argument("image")
+    generate = sub.add_parser("generate")
+    generate.add_argument("style")
+    generate.add_argument("prompt")
+    generate.add_argument("--engine", choices=["agent", "local", "pattern"], default="agent")
+    sub.add_parser("job").add_argument("job")
+    finish = sub.add_parser("finish")
+    finish.add_argument("job")
+    finish.add_argument("file", type=Path)
+    sub.add_parser("cancel").add_argument("job")
+    split = sub.add_parser("split")
+    split.add_argument("image")
+    options = split.add_mutually_exclusive_group(required=True)
+    options.add_argument("--grid", type=int, nargs=2, metavar=("ROWS", "COLUMNS"))
+    options.add_argument("--auto", action="store_true")
+    options.add_argument("--regions", type=Path, help="JSON array of named x,y,w,h regions")
+    split.add_argument("--preview", action="store_true")
+    return cli
+
+
+def load(path):
+    with path.expanduser().open("rb") as source:
+        return source.read(MAX_BYTES + 1)
+
+
+def main(args):
+    settings = ROOT / "artstation.local.json"
+    config = json.loads(settings.read_text(encoding="utf-8")) if settings.exists() else {}
+    cache = args.cache.expanduser().resolve() if args.cache else None
+    library = Library(cache, config)
+    match args.command:
+        case "serve":
+            from artstation.server import serve
+            return serve(library, args.port)
+        case "create":
+            return library.create(args.name, args.notes)
+        case "list":
+            return library.listing()
+        case "show":
+            return library.show(args.style, paths=True)
+        case "update":
+            return library.update(args.style, args.revision, name=args.name, notes=args.notes, comment=args.comment, enable=args.enable, disable=args.disable)
+        case "add":
+            return [library.add(args.style, load(path), path.name) for path in args.files]
+        case "promote":
+            return library.promote(args.image)
+        case "generate":
+            key = generation.prepare(library, args.style, args.prompt, args.engine)
+            if args.engine != "agent":
+                generation.run(library, key)
+            return generation.recipe(library, key)
+        case "job":
+            return generation.recipe(library, args.job)
+        case "finish":
+            record = generation.recipe(library, args.job)
+            return library.add(record["style"], load(args.file), args.file.name, job=args.job)
+        case "cancel":
+            return generation.cancel(library, args.job)
+        case "split":
+            if args.grid:
+                spec = dict(mode="grid", rows=args.grid[0], columns=args.grid[1])
+            elif args.auto:
+                spec = dict(mode="auto")
+            else:
+                spec = dict(mode="manual", regions=json.loads(args.regions.read_text(encoding="utf-8")))
+            result = splitting.split(library, args.image, spec, preview=args.preview)
+            if not args.preview:
+                result["path"] = str(splitting.archive_path(library, result["id"]))
+            return result
+
+
+if __name__ == "__main__":
+    try:
+        output = main(parser().parse_args())
+        if output is not None:
+            print(json.dumps(output, ensure_ascii=False, indent=2))
+    except (ValueError, OSError, LookupError, sqlite3.Error) as error:
+        sys.exit(str(error))

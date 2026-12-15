@@ -1,0 +1,16 @@
+/Cache/
+/.venv/
+.env
+.env.*
+/artstation.local.json
+__pycache__/
+*.py[cod]
+*.sqlite*
+*.db
+.DS_Store
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.psd
+*.zip

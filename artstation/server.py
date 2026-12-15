@@ -1,0 +1,158 @@
+"""Loopback-only HTTP interface. Requests operate on IDs and uploaded bytes."""
+from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from io import BytesIO
+import json
+import mimetypes
+import re
+import sqlite3
+from threading import Semaphore
+from urllib.parse import parse_qs, urlsplit
+
+from PIL import Image
+
+from . import generation, splitting
+from .library import MAX_BYTES, ROOT, original
+
+STATIC = {"/": "index.html", "/app.js": "app.js", "/split.js": "split.js", "/app.css": "app.css", "/mark.svg": "mark.svg"}
+
+
+class Server(ThreadingHTTPServer):
+    def __init__(self, library, port):
+        super().__init__(("127.0.0.1", port), Handler)
+        self.library = library
+        self.worker = ThreadPoolExecutor(max_workers=1)
+        self.image_slots = Semaphore(2)
+        self.export_slot = Semaphore(1)
+
+    def server_close(self):
+        super().server_close()
+        self.worker.shutdown(wait=True)
+
+
+class Handler(BaseHTTPRequestHandler):
+    timeout = 30
+
+    def log_message(self, format, *args):
+        # Queries can contain private filenames.
+        return
+
+    def send_bytes(self, content, media_type, status=200, filename=None):
+        self.send_response(status)
+        self.send_header("Content-Length", str(len(content)))
+        self.send_header("Content-Type", media_type)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header("Referrer-Policy", "no-referrer")
+        if filename:
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+        self.end_headers()
+        self.wfile.write(content)
+
+    def json(self, value, status=200):
+        self.send_bytes(json.dumps(value, ensure_ascii=False).encode(), "application/json; charset=utf-8", status)
+
+    def dispatch(self):
+        host = self.headers.get("Host")
+        origin = self.headers.get("Origin")
+        if host not in (f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}") or (
+                origin and origin != f"http://{host}") or (self.command == "POST" and self.headers.get("X-Studio") != "1"):
+            return self.json({"error": "仅允许本机同源操作"}, 403)
+        self.library = self.server.library
+        url = urlsplit(self.path)
+        try:
+            if self.command == "GET" and url.path in STATIC:
+                path = ROOT / "web" / STATIC[url.path]
+                return self.send_bytes(path.read_bytes(), mimetypes.guess_type(path)[0] or "application/octet-stream")
+            route = re.fullmatch(r"/api/([a-z]+)(?:/([0-9a-f]{12}))?", url.path)
+            if not route:
+                return self.json({"error": "地址无效"}, 404)
+            action, key = route.groups()
+            if self.command == "GET":
+                return self.get_resource(action, key)
+            length = int(self.headers.get("Content-Length", "-1"))
+            maximum = MAX_BYTES if action in ("upload", "finish") else 128 * 1024
+            if not 0 <= length <= maximum:
+                return self.json({"error": "请求过大或缺少长度"}, 413)
+            data = self.rfile.read(length)
+            if len(data) != length:
+                raise ValueError("未收到完整数据")
+            if action in ("upload", "finish"):
+                name = parse_qs(url.query, max_num_fields=4).get("name", ["image"])[0]
+                job = key if action == "finish" else None
+                style = generation.recipe(self.library, key)["style"] if job else key
+                with self.server.image_slots:
+                    return self.json(self.library.add(style, data, name, job=job))
+            body = json.loads(data)
+            if not isinstance(body, dict):
+                raise ValueError("无效参数")
+            return self.json(self.change(action, key, body))
+        except FileNotFoundError:
+            self.json({"error": "文件不存在，可能已清理"}, 404)
+        except (LookupError, ValueError, TypeError, sqlite3.ProgrammingError) as error:
+            self.json({"error": str(error) if type(error) in (LookupError, ValueError) else "请检查请求参数"}, 400)
+        except (ConnectionError, TimeoutError):
+            self.close_connection = True
+        except (OSError, sqlite3.Error):
+            self.json({"error": "读写失败，请检查存储空间、权限和文件状态"}, 500)
+
+    do_GET = do_POST = dispatch
+
+    def get_resource(self, action, key):
+        library = self.library
+        match action:
+            case "styles":
+                paths = {k: str(v) for k, v in library.roots.items()}
+                return self.json(dict(styles=library.listing(), local=bool(library.sd_port), paths=paths))
+            case "style":
+                return self.json(library.show(key))
+            case "file" | "thumb":
+                with self.server.image_slots:
+                    item = library.image(key)
+                    data = library.read(item)
+                    if action == "file":
+                        return self.send_bytes(data, "image/" + ("jpeg" if item["ext"] == "jpg" else item["ext"]))
+                    image, extension = original(data)
+                    image.thumbnail((420, 420), Image.Resampling.LANCZOS)
+                    stream = BytesIO()
+                    image.save(stream, "PNG")
+                    return self.send_bytes(stream.getvalue(), "image/png")
+            case "zip":
+                path = splitting.archive_path(library, key)
+                return self.send_bytes(path.read_bytes(), "application/zip", filename=path.name)
+            case _:
+                return self.json({"error": "地址无效"}, 404)
+
+    def change(self, action, key, body):
+        library = self.library
+        match action:
+            case "create":
+                return library.create(body["name"], body.get("notes", ""))
+            case "update":
+                return library.update(key, **body)
+            case "promote":
+                return library.promote(key)
+            case "generate":
+                job = generation.prepare(library, key, body["prompt"], body["engine"])
+                if body["engine"] != "agent":
+                    task = self.server.worker.submit(generation.run, library, job)
+                    task.add_done_callback(lambda done: done.exception())  # Failure is recorded in the job row.
+                return {"id": job}
+            case "cancel":
+                return generation.cancel(library, key)
+            case "preview" | "split":
+                with self.server.export_slot:
+                    return splitting.split(library, key, body, preview=action == "preview")
+            case _:
+                raise LookupError("地址无效")
+
+
+def serve(library, port):
+    with Server(library, port) as server:
+        print(f"http://127.0.0.1:{server.server_port}/", flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
