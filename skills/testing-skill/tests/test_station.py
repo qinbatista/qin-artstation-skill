@@ -218,7 +218,8 @@ class StationTests(unittest.TestCase):
             http.request("GET", "/api/file/" + item["id"])
             self.assertEqual(http.getresponse().read(), fixture())
             http.request("POST", "/api/split/" + item["id"], b'{"mode":"auto"}', {"X-Studio":"1"})
+            self.assertEqual(http.getresponse().status, 400)
+            http.request("POST", "/api/fromimage/" + item["id"], b"{}", {"X-Studio":"1"})
             result = json.load(http.getresponse())
-            http.request("GET", "/api/zip/" + result["id"])
-            with ZipFile(BytesIO(http.getresponse().read())) as archive:
-                self.assertIn("layers.psd", archive.namelist())
+            http.request("GET", "/api/source/" + result["id"])
+            self.assertEqual(http.getresponse().read(), fixture())

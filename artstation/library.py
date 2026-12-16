@@ -39,6 +39,17 @@ CREATE TABLE IF NOT EXISTS splits(
     id TEXT PRIMARY KEY, image TEXT NOT NULL REFERENCES images, total INTEGER NOT NULL, created INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS image_splits ON splits(image);
+
+CREATE TABLE IF NOT EXISTS ui_panels(
+ id TEXT PRIMARY KEY, name TEXT NOT NULL, sha TEXT NOT NULL, ext TEXT NOT NULL,
+ width INTEGER NOT NULL, height INTEGER NOT NULL, image TEXT REFERENCES images,
+ state TEXT NOT NULL DEFAULT 'draft', run TEXT, owner INTEGER, stop INTEGER DEFAULT 0,
+ error TEXT, created INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ui_parts(
+ id TEXT PRIMARY KEY, panel TEXT NOT NULL REFERENCES ui_panels, seq INTEGER NOT NULL,
+ spec TEXT NOT NULL, art TEXT, UNIQUE(panel,seq)
+);
 """
 
 
@@ -78,7 +89,7 @@ class Library:
         config = config or {}
         self.cache = (ROOT / Path(cache or config.get("cache", "Cache")).expanduser()).resolve()
         self.roots = {}
-        for key, default in (("reference", "remote-styles"), ("generated", "temp-generated"), ("splits", "temp-splits")):
+        for key, default in (("reference", "remote-styles"), ("generated", "temp-generated"), ("splits", "temp-splits"), ("panels", "remote-panels")):
             path = Path(config[key]).expanduser() if key in config and cache is None else self.cache / default
             self.roots[key] = (ROOT / path).resolve()
         self.sd_port = config.get("sd_port")

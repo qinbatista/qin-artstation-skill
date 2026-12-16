@@ -1,5 +1,3 @@
-import {openSplit} from './split.js'
-
 const $ = selector => document.querySelector(selector)
 const modal = $('#modal')
 const glyphs = {
@@ -246,7 +244,7 @@ function view(item) {
     ${job?.edit ? '<button id="replace">替换原参考图</button>' : ''}<button id="use">${generated ? '设为参考图' : item.active ? '停用参考图' : '重新启用'}</button>
     <a href="/api/file/${item.id}" download="${item.id}.${item.ext}">${icon('download')}原图</a>
     <button class="primary" id="slice">${icon('split')}拆图</button></footer>`, 'large')
-  $('#slice').onclick = () => split(item)
+  $('#slice').onclick = guard(() => split(item))
   if ($('#revise')) $('#revise').onclick = () => generator(item)
   if ($('#replace')) $('#replace').onclick = guard(async () => {
     await api('promote/' + item.id, {replace:true})
@@ -268,8 +266,9 @@ function view(item) {
     notify(label)
   })
 }
-function split(item) {
-  openSplit(item, {api, popup, guard, icon, esc, refresh})
+async function split(item) {
+  const panel = await api('fromimage/' + item.id, {})
+  location.href = '/panels#' + panel.id
 }
 
 $('#detail').onclick = guard(async event => {
@@ -310,14 +309,14 @@ document.querySelectorAll('.examples button').forEach(b => {
 })
 $('#storage').onclick = () => {
   if (!settings) return
-  const labels = {reference:'长期参考图',generated:'临时生成图',splits:'临时拆图'}
+  const labels = {reference:'长期参考图',generated:'临时生成图',splits:'临时组件与导出包',panels:'UI 原图'}
   popup('存储位置', Object.entries(settings.paths).map(([key, path]) => `<label>${labels[key]}<code>${esc(path)}</code></label>`).join('') +
     '<p>所有文件都保存在本机。可在项目根目录的 artstation.local.json 中自定义路径，重启后生效。更换路径前请先备份并复制已有文件。</p>')
 }
 $('#help').onclick = () => popup('使用指南', `
   <h3>01　收集画风</h3><p>创建集合后拖放或粘贴图片，点集合 ID 复制。点开参考图可暂时停用，原件始终保留。</p>
   <h3>02　生成与审查</h3><p>用 Codex 指令生成或审查，或配置本机模型。已有参考图时，还能直接生成离线纹样。选中满意的生成图，点“设为参考图”长期保留。</p>
-  <h3>03　拆图</h3><p>在图片下点击“拆图”，设置网格、识别透明间隔或手动画框。下载包内含分层 PSD、PNG 和原图坐标。</p>`)
+  <h3>03　拆图</h3><p>打开“UI 拆图”导入完整界面，或点击已有图片下的“拆图”。启动 Codex 后逐件生成，按原图坐标对照并下载 UI Toolkit 文件。</p>`)
 
 window.addEventListener('dragover', event => {
   event.preventDefault()

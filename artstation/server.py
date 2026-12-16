@@ -11,10 +11,11 @@ from urllib.parse import parse_qs, urlsplit
 
 from PIL import Image
 
-from . import generation, splitting
+from . import generation, panels, splitting, toolkit
+from .codex_panel import Codex
 from .library import MAX_BYTES, ROOT, original
 
-STATIC = {"/": "index.html", "/app.js": "app.js", "/split.js": "split.js", "/app.css": "app.css", "/mark.svg": "mark.svg"}
+STATIC = {"/": "index.html", "/app.js": "app.js", "/panels": "panels.html", "/panels.js": "panels.js", "/panels.css": "panels.css", "/app.css": "app.css", "/mark.svg": "mark.svg"}
 
 
 class Server(ThreadingHTTPServer):
@@ -22,12 +23,15 @@ class Server(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", port), Handler)
         self.library = library
         self.worker = ThreadPoolExecutor(max_workers=1)
+        self.renderer = Codex(library.cache)
+        self.panel_worker = ThreadPoolExecutor(max_workers=1)
         self.image_slots = Semaphore(2)
         self.export_slot = Semaphore(1)
 
     def server_close(self):
         super().server_close()
         self.worker.shutdown(wait=True)
+        self.panel_worker.shutdown(wait=True)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -73,12 +77,16 @@ class Handler(BaseHTTPRequestHandler):
             if self.command == "GET":
                 return self.get_resource(action, key)
             length = int(self.headers.get("Content-Length", "-1"))
-            maximum = MAX_BYTES if action in ("upload", "finish") else 128 * 1024
+            maximum = MAX_BYTES if action in ("upload", "finish", "panel") else 128 * 1024
             if not 0 <= length <= maximum:
                 return self.json({"error": "请求过大或缺少长度"}, 413)
             data = self.rfile.read(length)
             if len(data) != length:
                 raise ValueError("未收到完整数据")
+            if action == "panel":
+                name = parse_qs(url.query, max_num_fields=4).get("name", ["UI"])[0]
+                with self.server.image_slots:
+                    return self.json(panels.add(self.library, data, name))
             if action in ("upload", "finish"):
                 name = parse_qs(url.query, max_num_fields=4).get("name", ["image"])[0]
                 job = key if action == "finish" else None
@@ -103,6 +111,19 @@ class Handler(BaseHTTPRequestHandler):
     def get_resource(self, action, key):
         library = self.library
         match action:
+            case "panels":
+                return self.json(dict(panels=panels.listing(library), codex=bool(self.server.renderer.executable)))
+            case "panel":
+                return self.json(panels.get(library, key))
+            case "source":
+                panel = panels.get(library, key)
+                content_type = "image/" + ("jpeg" if panel["ext"] == "jpg" else panel["ext"])
+                return self.send_bytes(panels.source_bytes(library, panel), content_type)
+            case "part":
+                return self.send_bytes(panels.asset_bytes(library, key), "image/png")
+            case "toolkit":
+                with self.server.export_slot:
+                    return self.send_bytes(toolkit.bundle(library, key), "application/zip", filename=f"UI-{key}.zip")
             case "styles":
                 paths = {k: str(v) for k, v in library.roots.items()}
                 return self.json(dict(styles=library.listing(), local=bool(library.sd_port), paths=paths))
@@ -128,6 +149,17 @@ class Handler(BaseHTTPRequestHandler):
     def change(self, action, key, body):
         library = self.library
         match action:
+            case "fromimage":
+                return panels.from_image(library, key)
+            case "startpanel":
+                if body.get("sendToCodex") is not True:
+                    raise ValueError("请明确选择使用 Codex 拆图")
+                token = panels.claim(library, key, resume=body.get("resume") is True)
+                task = self.server.panel_worker.submit(panels.process, library, key, token, self.server.renderer)
+                task.add_done_callback(lambda done: done.exception())
+                return {"id": key}
+            case "pausepanel":
+                return panels.pause(library, key)
             case "create":
                 return library.create(body["name"], body.get("notes", ""))
             case "update":
@@ -142,9 +174,6 @@ class Handler(BaseHTTPRequestHandler):
                 return {"id": job}
             case "cancel":
                 return generation.cancel(library, key)
-            case "preview" | "split":
-                with self.server.export_slot:
-                    return splitting.split(library, key, body, preview=action == "preview")
             case _:
                 raise LookupError("地址无效")
 

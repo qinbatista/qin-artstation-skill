@@ -5,8 +5,9 @@ from pathlib import Path
 import sqlite3
 import sys
 
-from artstation import generation, splitting
-from artstation.library import Library, MAX_BYTES, ROOT
+from artstation import generation, panels, splitting, toolkit
+from artstation.codex_panel import Codex
+from artstation.library import Library, MAX_BYTES, ROOT, uid
 
 
 def parser():
@@ -44,7 +45,14 @@ def parser():
     finish.add_argument("job")
     finish.add_argument("file", type=Path)
     sub.add_parser("cancel").add_argument("job")
-    split = sub.add_parser("split")
+    sub.add_parser("panel-add").add_argument("file", type=Path)
+    sub.add_parser("panels")
+    sub.add_parser("panel").add_argument("id")
+    auto = sub.add_parser("panel-run", help="Send the original to Codex for analysis and complete image generation")
+    auto.add_argument("id")
+    auto.add_argument("--resume", action="store_true")
+    sub.add_parser("panel-export").add_argument("id")
+    split = sub.add_parser("split", help="Legacy sheet utility, separate from UI panels")
     split.add_argument("image")
     options = split.add_mutually_exclusive_group(required=True)
     options.add_argument("--grid", type=int, nargs=2, metavar=("ROWS", "COLUMNS"))
@@ -92,6 +100,24 @@ def main(args):
             return library.add(record["style"], load(args.file), args.file.name, job=args.job)
         case "cancel":
             return generation.cancel(library, args.job)
+        case "panel-add":
+            return panels.add(library, load(args.file), args.file.name)
+        case "panels":
+            return panels.listing(library)
+        case "panel":
+            return panels.get(library, args.id, paths=True)
+        case "panel-run":
+            token = panels.claim(library, args.id, args.resume)
+            panels.process(library, args.id, token, Codex(library.cache))
+            return panels.get(library, args.id, paths=True)
+        case "panel-export":
+            data = toolkit.bundle(library, args.id)
+            path = library.roots["splits"] / (args.id + ".zip")
+            if path.exists():
+                path = path.with_name(f"{args.id}-{uid()}.zip")
+            with path.open("xb") as stream:
+                stream.write(data)
+            return {"path": str(path)}
         case "split":
             if args.grid:
                 spec = dict(mode="grid", rows=args.grid[0], columns=args.grid[1])

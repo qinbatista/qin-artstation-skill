@@ -1,0 +1,236 @@
+"""Full UI sources, ordered component plans and resumable Codex runs."""
+from hashlib import sha256
+import json
+import os
+import re
+import time
+
+from .library import clean, one, original, uid
+
+ROLES = ("background", "panel", "button", "icon", "illustration", "label")
+ACTIVE = ("planning", "generating")
+
+
+def add(library, data, name, image=None):
+    source, ext = original(data)
+    key = uid()
+    digest = sha256(data).hexdigest()
+    written = None
+    try:
+        with library.connect(True) as db:
+            if image:
+                existing = db.execute("SELECT id FROM ui_panels WHERE image=? AND sha=?", (image, digest)).fetchone()
+                if existing:
+                    return dict(existing)
+            else:
+                root = library.roots["panels"]
+                root.mkdir(parents=True, exist_ok=True)
+                path = root / f"{key}.{ext}"
+                with path.open("xb") as stream:
+                    written = path
+                    stream.write(data)
+                if path.read_bytes() != data:
+                    raise ValueError("UI 原图写入失败")
+            db.execute("""INSERT INTO ui_panels(id,name,sha,ext,width,height,image,created)
+                          VALUES(?,?,?,?,?,?,?,?)""", (key, clean(name, 255, True), digest, ext, *source.size, image, int(time.time())))
+    except Exception:
+        if written:
+            written.unlink(missing_ok=True)
+        raise
+    return {"id": key}
+
+
+def from_image(library, image_id):
+    item = library.image(image_id)
+    return add(library, library.read(item), item["name"], item["id"])
+
+
+def listing(library):
+    with library.connect() as db:
+        return [dict(r) for r in db.execute("SELECT id,name,width,height,state FROM ui_panels ORDER BY rowid DESC")]
+
+
+def source_bytes(library, panel):
+    if panel["image"]:
+        data = library.read(library.image(panel["image"]))
+    else:
+        path = library.roots["panels"] / f"{panel['id']}.{panel['ext']}"
+        if path.is_symlink():
+            raise ValueError("原图不能是链接")
+        data = path.read_bytes()
+    if sha256(data).hexdigest() != panel["sha"]:
+        raise ValueError("UI 原图内容已改变")
+    return data
+
+
+def asset_path(library, part):
+    root = library.roots["splits"]
+    path = root / part["panel"] / (part["id"] + ".png")
+    if path.is_symlink() or not path.resolve().is_relative_to(root):
+        raise ValueError("组件路径无效")
+    return path
+
+
+def asset_bytes(library, part_id):
+    with library.connect() as db:
+        part = one(db, "SELECT * FROM ui_parts WHERE id=? AND art IS NOT NULL", (part_id,))
+    data = asset_path(library, part).read_bytes()
+    if sha256(data).hexdigest() != json.loads(part["art"])["sha"]:
+        raise ValueError("生成的组件内容已改变")
+    return data
+
+
+def get(library, key, *, paths=False):
+    with library.connect() as db:
+        panel = one(db, "SELECT * FROM ui_panels WHERE id=?", (key,))
+        parts = db.execute("SELECT * FROM ui_parts WHERE panel=? ORDER BY seq", (key,)).fetchall()
+    panel.pop("owner")
+    panel.pop("run")
+    panel["parts"] = []
+    for row in parts:
+        part = {"id": row["id"], "order": row["seq"], **json.loads(row["spec"])}
+        if row["art"]:
+            part.update(json.loads(row["art"]))
+            path = asset_path(library, row)
+            part["available"] = path.is_file()
+            if paths:
+                part["path"] = str(path)
+        panel["parts"].append(part)
+    if paths:
+        if panel["image"]:
+            path = library.path(library.image(panel["image"]))
+        else:
+            path = library.roots["panels"] / f"{key}.{panel['ext']}"
+        panel["path"] = str(path)
+    return panel
+
+
+def validate_plan(plan, width, height):
+    if not isinstance(plan, list) or not 1 <= len(plan) <= 64:
+        raise ValueError("组件清单数量应在 1 至 64 之间")
+    result = []
+    for part in plan:
+        if not isinstance(part, dict) or part.get("role") not in ROLES:
+            raise ValueError("未识别的组件类型")
+        if any(type(part.get(k)) is not int for k in ("x", "y", "w", "h")):
+            raise ValueError("请使用原图像素坐标")
+        x, y, w, h = (part[k] for k in ("x", "y", "w", "h"))
+        if not (0 < w <= width * 2 and 0 < h <= height * 2 and -w < x < width and -h < y < height):
+            raise ValueError("组件未落在原图画布上")
+        role = part["role"]
+        name = clean(part["name"], 80, True)
+        description = clean(part["description"], 1200, True)
+        text = clean(part.get("text", ""), 250, role == "label")
+        if any(ord(c) < 32 and c not in "\n\t" for c in name + text):
+            raise ValueError("组件文字无效")
+        spec = dict(name=name, role=role, description=description, text=text, x=x, y=y, w=w, h=h)
+        if role == "label":
+            color = part.get("color", "")
+            spec["color"] = color if re.fullmatch(r"#[a-fA-F0-9]{6}", color) else "#ffffff"
+            spec["fontSize"] = max(1, round(h * (1.3 if text.isascii() else 1.08) / len(text.splitlines())))
+        result.append(spec)
+    if not any(p["role"] != "label" for p in result):
+        raise ValueError("未识别到可生成的视觉组件")
+    return result
+
+
+def art_info(data, part, source):
+    raster, ext = original(data)
+    if ext != "png" or sha256(data).hexdigest() == source["sha"]:
+        raise ValueError("需要独立生成的 PNG 原件")
+    alpha = raster.getchannel("A")
+    # Stray, nearly transparent pixels must not move the visible silhouette.
+    box = alpha.point(lambda a: 255 if a > 8 else 0).getbbox() or alpha.getbbox()
+    if not box or (part["role"] != "background" and alpha.getextrema()[0] != 0):
+        raise ValueError("该组件为空或缺少透明背景，请检查生成结果")
+    left, top, right, bottom = box
+    # Map the painted bounds exactly. Transparent margins remain in the image
+    # and extend beyond the design rectangle at the same scale on each axis.
+    sx, sy = part["w"] / (right - left), part["h"] / (bottom - top)
+    x, y = part["x"] - round(left * sx), part["y"] - round(top * sy)
+    w, h = max(1, round(raster.width * sx)), max(1, round(raster.height * sy))
+    if w * h > 36_000_000 or max(w, h) > 30000:
+        raise ValueError("生成图的透明边距过大，请检查原件")
+    return dict(sha=sha256(data).hexdigest(), native=list(raster.size), alpha=list(box), frame=dict(x=x, y=y, w=w, h=h))
+
+
+def claim(library, key, resume=False):
+    token = uid()
+    with library.connect(True) as db:
+        panel = one(db, "SELECT state FROM ui_panels WHERE id=?", (key,))
+        allowed = ("failed", "paused") if resume else ("draft",)
+        if panel["state"] not in allowed:
+            raise ValueError("任务状态已变化，不能重复提交")
+        planned = db.execute("SELECT 1 FROM ui_parts WHERE panel=?", (key,)).fetchone()
+        state = "generating" if planned else "planning"
+        db.execute("UPDATE ui_panels SET state=?,run=?,owner=?,stop=0,error=NULL WHERE id=?", (state, token, os.getpid(), key))
+    return token
+
+
+def pause(library, key):
+    with library.connect(True) as db:
+        row = one(db, "SELECT owner,state FROM ui_panels WHERE id=?", (key,))
+        if row["state"] not in ACTIVE:
+            raise ValueError("当前没有进行中的任务")
+        try:
+            if os.name == "posix":
+                os.kill(row["owner"], 0)
+        except ProcessLookupError:
+            db.execute("UPDATE ui_panels SET state='paused',run=NULL,owner=NULL,stop=0 WHERE id=?", (key,))
+        else:
+            db.execute("UPDATE ui_panels SET stop=1 WHERE id=?", (key,))
+    return {"id": key}
+
+
+def save_art(library, panel, part, data, token):
+    info = art_info(data, part, panel)
+    path = asset_path(library, {"panel": panel["id"], "id": part["id"]})
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with library.connect(True) as db:
+        one(db, "SELECT id FROM ui_panels WHERE id=? AND run=?", (panel["id"], token))
+        if path.exists():
+            if path.read_bytes() != data:
+                raise ValueError("已有未登记原件，请先核对本机文件")
+        else:
+            with path.open("xb") as stream:
+                stream.write(data)
+        if path.read_bytes() != data:
+            raise ValueError("组件写入校验失败")
+        db.execute("UPDATE ui_parts SET art=? WHERE id=? AND panel=? AND art IS NULL", (json.dumps(info), part["id"], panel["id"]))
+
+
+def should_pause(library, key, token):
+    with library.connect(True) as db:
+        row = one(db, "SELECT stop FROM ui_panels WHERE id=? AND run=?", (key, token))
+        if row["stop"]:
+            db.execute("UPDATE ui_panels SET state='paused',stop=0,run=NULL,owner=NULL WHERE id=?", (key,))
+        return bool(row["stop"])
+
+
+def process(library, key, token, renderer):
+    try:
+        panel = get(library, key)
+        data = source_bytes(library, panel)
+        if should_pause(library, key, token):
+            return
+        if not panel["parts"]:
+            specs = validate_plan(renderer.analyze(data, panel), panel["width"], panel["height"])
+            with library.connect(True) as db:
+                one(db, "SELECT id FROM ui_panels WHERE id=? AND run=?", (key, token))
+                db.executemany("INSERT INTO ui_parts(id,panel,seq,spec) VALUES(?,?,?,?)", [(uid(), key, index, json.dumps(spec, ensure_ascii=False)) for index, spec in enumerate(specs)])
+                db.execute("UPDATE ui_panels SET state='generating' WHERE id=?", (key,))
+            panel = get(library, key)
+        for part in panel["parts"]:
+            if part["role"] == "label" or "sha" in part:
+                continue
+            if should_pause(library, key, token):
+                return
+            asset = renderer.generate(data, panel, part)
+            save_art(library, panel, part, asset, token)
+        with library.connect(True) as db:
+            db.execute("UPDATE ui_panels SET state='ready',run=NULL,owner=NULL,stop=0 WHERE id=? AND run=?", (key, token))
+    except Exception as error:
+        message = str(error) if type(error) is ValueError else "拆图中断，请检查 Codex 登录、服务和输出文件"
+        with library.connect(True) as db:
+            db.execute("UPDATE ui_panels SET state='failed',error=?,run=NULL,owner=NULL,stop=0 WHERE id=? AND run=?", (message, key, token))
+        raise ValueError(message) from error
