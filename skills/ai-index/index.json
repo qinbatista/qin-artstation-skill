@@ -45,6 +45,7 @@
       "code_targets": [
         {"id":"process","file":"artstation/panels.py","symbol":"process","anchor":"def process(library, key, token, renderer, *, workers=3, plan=None):","summary":"Check the source plan, generate unique artwork concurrently and resume incomplete parts."},
         {"id":"art","file":"artstation/panels.py","symbol":"art_info","anchor":"def art_info(data, part, source):","summary":"Place native textures from their painted bounds."},
+        {"id":"rebuild","file":"artstation/panels.py","symbol":"rebuild","anchor":"def rebuild(library, key, request):","summary":"Rebuild a reviewed layout offline, link verified textures across panels and preserve earlier placements for undo."},
         {"id":"codex","file":"artstation/codex_panel.py","symbol":"Codex.execute","anchor":"def execute(self, data, panel, prompt, planning):","summary":"Isolate a Codex plan or native image run."},
         {"id":"assembly","file":"artstation/layers.py","symbol":"assembly_order","anchor":"def assembly_order(panel):","summary":"Plan background-first reveal steps in screen rows without changing PSD stacking."},
         {"id":"preview-layer","file":"artstation/toolkit.py","symbol":"preview_layer","anchor":"def preview_layer(library, key):","summary":"Render the preview with the same image placement and text pixels as the PSD."},

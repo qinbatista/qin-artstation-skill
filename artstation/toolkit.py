@@ -125,7 +125,9 @@ def fixed_background(library, panel, selection):
         raise ValueError("需要一张未合并的全屏底图和不重复的组件 ID")
     reused = {p["reuseOf"] for p in parts if p.get("reuseOf")}
     for part in chosen:
-        if (part["role"] in ("label", "button") or part.get("addition") or part.get("offset")
+        if part is not base and (part.get("anchor") != "scene" or part["role"] not in ("panel", "illustration")):
+            raise ValueError("只可合并明确固定在场景上的装饰。界面底板、图标和适配控件必须独立保留")
+        if (part["role"] in ("label", "button", "icon") or part.get("addition") or part.get("offset")
                 or part.get("reuseOf") or part["order"] + 1 in reused or not part.get("available")):
             raise ValueError("不能合并文字、按钮、复用、移动、新增或缺失的组件")
 
@@ -147,7 +149,7 @@ def fixed_background(library, panel, selection):
             intervening = ImageChops.lighter(intervening, alpha)
     raw = ps.png(canvas)
     frame = dict(x=0, y=0, w=canvas.width, h=canvas.height)
-    spec = dict(name="固定场景", role="background", text="", composedFrom=[p["id"] for p in chosen],
+    spec = dict(name="固定场景", role="background", anchor="scene", text="", composedFrom=[p["id"] for p in chosen],
                 description="、".join(p["name"] for p in chosen), **frame)
     info = panels.art_info(raw, spec, panel)
     if info["frame"] != frame:

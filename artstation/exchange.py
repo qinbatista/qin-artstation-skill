@@ -28,6 +28,8 @@ def composition(panel, prefix="Images"):
             node.update(kind="group", role=row["kind"], bounds=dict(x=0, y=0, **canvas))
         else:
             node.update(partId=part["id"], controlId=part["controlId"], role=part["role"], bounds=rect(part))
+            if "anchor" in part:
+                node["anchor"] = part["anchor"]
             if part["role"] == "label":
                 node.update(kind="runtime_text", sampleText=part["text"],
                             style=dict(fontSize=part["fontSize"], color=part["color"]))

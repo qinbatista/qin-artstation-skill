@@ -334,22 +334,78 @@ class PanelTests(unittest.TestCase):
         self.assertEqual(nodes[1]["reuseOf"], nodes[0]["id"])
         self.assertEqual(len(PSDImage.open(BytesIO(files["Panel.psd"]))), 3)
 
+    def test_reuse_board_art_in_hud_and_a_second_screen(self):
+        base, button, _ = self.renderer.analyze(self.data, None)
+        symbol = dict(button, role="illustration", name="转轴图案", anchor="board")
+        badge = dict(symbol, name="提示图标", role="icon", anchor="bottom", reuseOf=symbol["name"],
+                     x=2, y=36, w=17, h=10)
+        with self.assertRaisesRegex(ValueError, "锚点"):
+            panels.validate_plan([symbol, dict(badge, anchor="scene")], 65, 49)
+        plan = dict(sourceSha256=panels.get(self.lib, self.key)["sha"], parts=[symbol, badge])
+        panels.process(self.lib, self.key, panels.claim(self.lib, self.key), self.renderer, plan=plan)
+        owner, small = panels.get(self.lib, self.key, paths=True)["parts"]
+        self.assertEqual(owner["path"], small["path"])
+        self.assertNotEqual(owner["frame"], small["frame"])
+        key = panels.add(self.lib, fixture("blue"), "second.png")["id"]
+        shared = dict(symbol, assetId=owner["id"], assetSha256=owner["sha"])
+        second = dict(sourceSha256=panels.get(self.lib, key)["sha"], parts=[shared, base, badge])
+        self.renderer.calls.clear()
+        panels.process(self.lib, key, panels.claim(self.lib, key), self.renderer, plan=second)
+        self.assertEqual([name for name, _ in self.renderer.calls], [base["name"]])
+        parts = panels.get(self.lib, key, paths=True)["parts"]
+        self.assertEqual([parts[i]["path"] for i in [0, 2]], [owner["path"]] * 2)
+        _, files = toolkit.resources(self.lib, key)
+        nodes = json.loads(files["layout.json"])["components"]
+        self.assertEqual([node["anchor"] for node in nodes], ["board", "parent", "bottom"])
+        self.assertEqual(nodes[-1]["url"], nodes[0]["url"])
+        self.assertNotEqual(nodes[-1]["controlId"], nodes[0]["controlId"])
+
+    def test_offline_rebuild_checks_identity_and_restores_exact_previous_layout(self):
+        self.execute()
+        before = panels.get(self.lib, self.key, paths=True)
+        base, button, label = self.renderer.analyze(self.data, None)
+        original = before["parts"][1]
+        plate = dict(button, x=22, anchor="bottom-right", assetId=original["id"], assetSha256=original["sha"])
+        stamp = dict(sourceSha256=before["sha"], revision=0)
+        request = dict(stamp, parts=[plate, label])
+        for invalid in (dict(request, sourceSha256="0"*64), dict(request, parts=[base]),
+                        dict(request, parts=[dict(plate, assetSha256="0"*64)]),
+                        dict(request, parts=[dict(plate, role="background")]), dict(stamp, restore=True)):
+            with self.assertRaises(ValueError):
+                panels.rebuild(self.lib, self.key, invalid)
+        self.assertEqual(before, panels.get(self.lib, self.key, paths=True))
+        command = self.root / "rebuild.json"
+        command.write_text(json.dumps(request))
+        args = station.parser().parse_args(["--cache", str(self.root), "panel-rebuild", self.key, str(command)])
+        self.assertEqual(station.main(args)["revision"], 1)
+        with self.assertRaisesRegex(ValueError, "更新"):
+            station.main(args)
+        rebuilt = panels.get(self.lib, self.key, paths=True)
+        self.assertEqual(len(rebuilt["parts"]), 2)
+        self.assertEqual(rebuilt["parts"][0]["path"], original["path"])
+        self.assertEqual(rebuilt["parts"][0]["x"], 22)
+        self.assertEqual(panels.asset_bytes(self.lib, rebuilt["parts"][0]["id"]), self.renderer.assets[1])
+        panels.rebuild(self.lib, self.key, dict(stamp, revision=1, restore=True))
+        self.assertEqual(panels.get(self.lib, self.key, paths=True), dict(before, revision=2))
+
     def test_background_is_reversible_and_preserves_controls_and_reuse(self):
         base, button, label = self.renderer.analyze(self.data, None)
         scene = dict(base, role="background", x=0, y=0, w=65, h=49)
-        plate = dict(base, name="固定空盘", x=6, y=8, w=48, h=24)
+        plate = dict(base, name="固定空盘", anchor="scene", x=6, y=8, w=48, h=24)
         repeat = dict(button, name="另一位置", x=28, reuseOf=button["name"])
-        icon = dict(plate, name="浮标", role="icon")
+        icon = dict(plate, name="浮标", role="icon", anchor="bottom")
+        bar = dict(plate, name="信息衬底", anchor="bottom", y=39, h=9)
         plan = dict(sourceSha256=panels.get(self.lib, self.key)["sha"],
-                    parts=[scene, plate, button, label, repeat, icon])
+                    parts=[scene, plate, button, label, repeat, icon, bar])
         bg = BytesIO()
         Image.new("RGBA", (65, 49), "navy").save(bg, "PNG")
-        self.renderer.assets = [bg.getvalue(), component("green"), component("orange"), None, None, component("pink")]
+        self.renderer.assets = [bg.getvalue(), component("green"), component("orange"), None, None,
+                                component("pink"), component("black")]
         panels.process(self.lib, self.key, panels.claim(self.lib, self.key), self.renderer, plan=plan)
         panel = panels.get(self.lib, self.key)
         ids = [p["id"] for p in panel["parts"]]
         request = dict(sourceSha256=panel["sha"], revision=0)
-        for selection in ([0], [0, 0], [1, 5], [0, 2], [0, 3], [0, 4], [0, 5]):
+        for selection in ([0], [0, 0], [1, 5], [0, 2], [0, 3], [0, 4], [0, 5], [0, 6]):
             with self.subTest(selection=selection), self.assertRaises(ValueError):
                 layers.save(self.lib, panel, dict(request, background=[ids[i] for i in selection]))
         edit = dict(request, background=ids[:2])
@@ -358,7 +414,7 @@ class PanelTests(unittest.TestCase):
             layers.save(self.lib, panel, edit)
         current = panels.get(self.lib, self.key)
         self.assertEqual(current["revision"], 1)
-        self.assertEqual(panels.listing(self.lib)[0]["total"], 5)
+        self.assertEqual(panels.listing(self.lib)[0]["total"], 6)
         self.assertEqual([p["id"] for p in current["parts"]], [change["id"], *ids[2:]])
         self.assertEqual(current["parts"][3]["reuseOf"], 2)
         self.assertEqual(layers.assembly_order(current)[0], change["id"])
@@ -368,7 +424,7 @@ class PanelTests(unittest.TestCase):
             self.assertEqual(image.getpixel((0, 0)), (0, 0, 128, 255))
             self.assertEqual(image.getpixel((30, 20)), (0, 128, 0, 255))
         manifest, files = toolkit.resources(self.lib, self.key)
-        self.assertEqual(len([n for n in files if n.startswith("Images/")]), 3)
+        self.assertEqual(len([n for n in files if n.startswith("Images/")]), 4)
         self.assertEqual(manifest["parts"][3]["file"], manifest["parts"][1]["file"])
         self.assertEqual(panels.source_bytes(self.lib, current), self.data)
         for i in (0, 1):
@@ -378,7 +434,7 @@ class PanelTests(unittest.TestCase):
         restored = panels.get(self.lib, self.key)
         self.assertEqual(restored["parts"][:-1], panel["parts"])
         self.assertTrue(restored["parts"][-1]["addition"])
-        self.assertEqual(panels.listing(self.lib)[0]["total"], 7)
+        self.assertEqual(panels.listing(self.lib)[0]["total"], 8)
 
     def test_cli_checks_plan_before_claiming_or_requesting_generation(self):
         plan = self.root / "plan.json"

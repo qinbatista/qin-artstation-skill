@@ -11,6 +11,8 @@ from . import layers, photoshop
 from .library import clean, one, original, uid
 
 ROLES = ("background", "panel", "button", "icon", "illustration", "label")
+ANCHORS = ("scene", "board", "top-left", "top", "top-right", "left", "center", "right",
+           "bottom-left", "bottom", "bottom-right", "parent")
 ACTIVE = ("planning", "generating")
 WORKERS = range(1, 7)
 
@@ -82,7 +84,7 @@ def asset_path(library, part):
     root = library.roots["panels" if added else "splits"]
     # A placement may share its original's file. Older runs stored a file per placement.
     art = json.loads(part["art"]) if "art" in part.keys() and part["art"] else {}
-    path = root / part["panel"] / (art.get("assetId", part["id"]) + ".png")
+    path = root / art.get("assetPanel", part["panel"]) / (art.get("assetId", part["id"]) + ".png")
     if path.is_symlink() or not path.resolve().is_relative_to(root):
         raise ValueError("组件路径无效")
     return path
@@ -156,7 +158,7 @@ def get(library, key, *, paths=False):
     return panel
 
 
-def validate_plan(plan, width, height):
+def validate_plan(plan, width, height, *, rebuilding=False):
     if not isinstance(plan, list) or not 1 <= len(plan) <= 256:
         raise ValueError("组件清单数量应在 1 至 256 之间")
     result = []
@@ -166,22 +168,30 @@ def validate_plan(plan, width, height):
         if any(type(part.get(k)) is not int for k in ("x", "y", "w", "h")):
             raise ValueError("请使用原图像素坐标")
         x, y, w, h = (part[k] for k in ("x", "y", "w", "h"))
-        if not (0 < w <= width * 2 and 0 < h <= height * 2 and -w < x < width and -h < y < height):
-            raise ValueError("组件未落在原图画布上")
         role = part["role"]
+        # A detail view can show a small part of a larger shared scene. Keep
+        # the complete texture off canvas and clip only at the viewport.
+        zoomed = (rebuilding and role == "background" and x <= 0 and y <= 0
+                  and x+w >= width and y+h >= height and w*h <= photoshop.MAX_PIXELS)
+        if not zoomed and not (0 < w <= width * 2 and 0 < h <= height * 2 and -w < x < width and -h < y < height):
+            raise ValueError("组件未落在原图画布上")
         name = clean(part.get("name"), 80, True)
         description = clean(part.get("description"), 1200, True)
         text = clean(part.get("text", ""), 250, role == "label")
         if any(ord(c) < 32 and c not in "\n\t" for c in name + text):
             raise ValueError("组件文字无效")
         spec = dict(name=name, role=role, description=description, text=text, x=x, y=y, w=w, h=h)
+        anchor = part.get("anchor", "scene" if role == "background" else "parent")
+        if anchor not in ANCHORS or anchor == "scene" and role not in ("background", "panel", "illustration"):
+            raise ValueError("组件锚点无效，控件、图标和文字不能绑定到固定场景")
+        spec["anchor"] = anchor
         if "groupPath" in part:
             spec["groupPath"] = layers.group_path(part["groupPath"])
         reuse = clean(part.get("reuseOf", ""), 80)
         if reuse:
             matches = [p for p in result if p["name"] == reuse]
-            if len(matches) != 1 or role in ("label", "background") or matches[0].get("reuseOf") or matches[0]["role"] != role:
-                raise ValueError("复用组件必须绑定先前唯一且同类型的原件")
+            if len(matches) != 1 or matches[0].get("reuseOf") or not compatible_art(role, matches[0]["role"]):
+                raise ValueError("复用组件必须绑定先前唯一且类型兼容的原件")
             owner = matches[0]
             # Allow proportional scaling and rounding to whole source pixels.
             if abs(owner["w"] * h - owner["h"] * w) > max(w, h, owner["w"], owner["h"]):
@@ -201,12 +211,18 @@ def validate_plan(plan, width, height):
     return result
 
 
-def supplied_plan(panel, plan):
+def compatible_art(role, original_role):
+    # A board illustration may also appear as a small HUD icon.
+    return role not in ("label", "background") and (
+        role == original_role or {role, original_role} == {"illustration", "icon"})
+
+
+def supplied_plan(library, panel, plan):
     if panel["parts"]:
         raise ValueError("已有组件清单，不能覆盖。继续原任务请仅使用 --resume")
     if not isinstance(plan, dict) or set(plan) != {"sourceSha256", "parts"} or plan["sourceSha256"] != panel["sha"]:
         raise ValueError("请提供与原图 SHA-256 匹配的组件清单 sourceSha256 和 parts")
-    return validate_plan(plan["parts"], panel["width"], panel["height"])
+    return _plan_rows(library, panel, plan["parts"], allow_generation=True)
 
 
 def art_info(data, part, source):
@@ -231,6 +247,89 @@ def placement(part, art):
     if w * h > 36_000_000 or max(w, h) > 30000:
         raise ValueError("生成图的透明边距过大，请检查原件")
     return dict(sha=art["sha"], native=art["native"], alpha=art["alpha"], frame=dict(x=x, y=y, w=w, h=h))
+
+
+def _linked_art(library, db, raw, spec, panel):
+    """Resolve a reviewed component by ID and digest, never by file name or visual similarity."""
+    if not isinstance(raw.get("assetId"), str) or not isinstance(raw.get("assetSha256"), str):
+        raise ValueError("需要已核对的素材 ID 和 SHA-256")
+    row = one(db, """SELECT a.* FROM ui_parts a JOIN ui_panels p ON a.panel=p.id
+                     WHERE a.id=? AND a.art IS NOT NULL AND p.state='ready'""", (raw["assetId"],))
+    owner, art = json.loads(row["spec"]), json.loads(row["art"])
+    if owner.get("addition") or not (compatible_art(spec["role"], owner["role"]) or
+                                    spec["role"] == owner["role"] == "background"):
+        raise ValueError("请选择角色兼容的已生成素材")
+    if art["sha"] != raw["assetSha256"] or art["sha"] == panel["sha"]:
+        raise ValueError("复用素材摘要不匹配")
+    if sha256(asset_path(library, row).read_bytes()).hexdigest() != art["sha"]:
+        raise ValueError("生成的组件内容已改变")
+    return dict(art, assetPanel=art.get("assetPanel", row["panel"]), assetId=art.get("assetId", row["id"]))
+
+
+def _plan_rows(library, panel, plan, *, allow_generation=False):
+    """Only an explicitly supplied plan may link art from another local panel."""
+    specs = validate_plan(plan, panel["width"], panel["height"], rebuilding=not allow_generation)
+    rows, textures = [], {}
+    pixels = panel["width"] * panel["height"]
+    with library.connect() as db:
+        for index, (raw, spec) in enumerate(zip(plan, specs, strict=True)):
+            info = None
+            linked = "assetId" in raw or "assetSha256" in raw
+            if (spec.get("reuseOf") or spec["role"] == "label") and linked:
+                raise ValueError("文字和复用实例不能另指定素材")
+            if spec["role"] != "label":
+                source = textures.get(spec.get("reuseOf"))
+                if linked:
+                    source = _linked_art(library, db, raw, spec, panel)
+                    textures[index + 1] = source
+                if source:
+                    info = dict(placement(spec, source), assetPanel=source["assetPanel"], assetId=source["assetId"])
+                elif not allow_generation:
+                    raise ValueError("本地重排需要为每张独立图片指定素材 ID 和 SHA-256")
+            frame = info["frame"] if info else spec
+            pixels += frame["w"] * frame["h"]
+            if pixels > photoshop.MAX_LAYER_PIXELS or max(frame["w"], frame["h"]) > 30000:
+                raise ValueError("组件尺寸超过 PSD 导出上限")
+            rows.append((uid(), index, photoshop.canonical(spec).decode(),
+                         photoshop.canonical(info).decode() if info else None))
+    return rows
+
+
+def rebuild(library, key, request):
+    """Publish a source-bound offline layout or restore the preceding layout. PNGs never change."""
+    panel = get(library, key)
+    if panel["state"] != "ready" or panel["document"]:
+        raise ValueError("只能重新拆分已完成的生成面板")
+    if not isinstance(request, dict) or set(request) not in (
+            {"revision", "sourceSha256", "parts"}, {"revision", "sourceSha256", "restore"}):
+        raise ValueError("请提供原图摘要、版本和完整组件清单或恢复操作")
+    if (request["sourceSha256"] != panel["sha"] or type(request["revision"]) is not int
+            or request["revision"] != panel["revision"]):
+        raise ValueError("原图或布局已更新，请重新核对")
+    source_bytes(library, panel)
+    rows = _plan_rows(library, panel, request["parts"]) if "parts" in request else None
+    with library.connect(True) as db:
+        current = one(db, "SELECT sha,state FROM ui_panels WHERE id=?", (key,))
+        old = db.execute("SELECT revision,data FROM ui_layouts WHERE panel=?", (key,)).fetchone()
+        if (current["state"] != "ready" or current["sha"] != panel["sha"]
+                or (old["revision"] if old else 0) != panel["revision"]):
+            raise ValueError("原图或布局已更新，请重新核对")
+        data = json.loads(old["data"]) if old else {}
+        if rows is None:
+            if request["restore"] is not True or "beforeRebuild" not in data:
+                raise ValueError("没有可恢复的拆图版本")
+            previous = data["beforeRebuild"]
+            data, rows = previous["layout"], previous["rows"]
+        else:
+            # Keep the complete original plan, including hidden backdrop members and control offsets.
+            previous = db.execute("SELECT id,seq,spec,art FROM ui_parts WHERE panel=? ORDER BY seq", (key,))
+            data = {"beforeRebuild": {"layout": data, "rows": [tuple(row) for row in previous]}}
+        db.execute("DELETE FROM ui_parts WHERE panel=?", (key,))
+        db.executemany("INSERT INTO ui_parts(panel,id,seq,spec,art) VALUES(?,?,?,?,?)",
+                       [(key, *row) for row in rows])
+        db.execute("INSERT OR REPLACE INTO ui_layouts VALUES(?,?,?)",
+                   (key, panel["revision"] + 1, photoshop.canonical(data).decode()))
+    return {"id": key, "revision": panel["revision"] + 1}
 
 
 def claim(library, key, resume=False):
@@ -345,13 +444,15 @@ def process(library, key, token, renderer, *, workers=3, plan=None):
             raise ValueError("并行任务数应在 1 至 6 之间")
         panel = get(library, key)
         data = source_bytes(library, panel)
-        specs = supplied_plan(panel, plan) if plan is not None else None
+        rows = supplied_plan(library, panel, plan) if plan is not None else None
         if not panel["parts"] and not should_pause(library, key, token):
-            if specs is None:
+            if rows is None:
                 specs = validate_plan(renderer.analyze(data, panel), panel["width"], panel["height"])
+                rows = [(uid(), i, photoshop.canonical(spec).decode(), None) for i, spec in enumerate(specs)]
             with library.connect(True) as db:
                 one(db, "SELECT id FROM ui_panels WHERE id=? AND run=?", (key, token))
-                db.executemany("INSERT INTO ui_parts(id,panel,seq,spec) VALUES(?,?,?,?)", [(uid(), key, index, json.dumps(spec, ensure_ascii=False)) for index, spec in enumerate(specs)])
+                db.executemany("INSERT INTO ui_parts(panel,id,seq,spec,art) VALUES(?,?,?,?,?)",
+                               [(key, *row) for row in rows])
                 db.execute("UPDATE ui_panels SET state='generating' WHERE id=?", (key,))
             panel = get(library, key)
         generate_parts(library, panel, data, token, renderer, workers)

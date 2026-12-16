@@ -31,6 +31,9 @@ def parser():
     layout = sub.add_parser("panel-layout", help="Apply a source-bound group assignment or move")
     layout.add_argument("id")
     layout.add_argument("changes", type=Path)
+    rebuild = sub.add_parser("panel-rebuild", help="Rebuild from verified local PNGs or restore the preceding layout")
+    rebuild.add_argument("id")
+    rebuild.add_argument("plan", type=Path)
     for command in ("panel-inspect", "panel-patch"):
         item = sub.add_parser(command)
         item.add_argument("id")
@@ -81,12 +84,16 @@ def main(args):
                 plan = json.loads(path.read_bytes())
                 panel = panels.get(library, args.id)
                 panels.source_bytes(library, panel)
-                panels.supplied_plan(panel, plan)
+                panels.supplied_plan(library, panel, plan)
             token = panels.claim(library, args.id, args.resume)
             panels.process(library, args.id, token, Codex(library.cache), workers=args.workers, plan=plan)
             return panels.get(library, args.id, paths=True)
         case "panel-handoff":
             return toolkit.handoff(library, args.id)
+        case "panel-rebuild":
+            if args.plan.stat().st_size > 4 * 1024 * 1024:
+                raise ValueError("组件清单不能超过 4 MB")
+            return panels.rebuild(library, args.id, json.loads(args.plan.read_bytes()))
         case "panel-layout":
             panel = panels.get(library, args.id)
             panels.source_bytes(library, panel)
