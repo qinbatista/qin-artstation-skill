@@ -1,9 +1,14 @@
-/* Reveal the full-size canvas without changing its zoom on every frame. */
+#splitter{
+  overflow-anchor:none;
+  min-height:calc(100dvh - var(--bar) + var(--fold-offset,0px));
+}
+
+/* Keep the header at its natural height while only the canvas row opens. */
 .screen{
   --side:clamp(280px,30%,390px);--fold-time:260ms;
-  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);overflow:clip;
+  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:max-content minmax(0,1fr);overflow:clip;
 }
-.screen:has(>.screenBody[inert]){grid-template-rows:auto minmax(0,0fr);--fold-time:200ms}
+.screen:has(>.screenBody[inert]){grid-template-rows:max-content minmax(0,0fr);--fold-time:200ms}
 .screenBody[inert]{visibility:hidden;opacity:0}
 @media(prefers-reduced-motion:no-preference){
   .screen{transition:grid-template-rows var(--fold-time) cubic-bezier(.22,.72,.25,1)}
