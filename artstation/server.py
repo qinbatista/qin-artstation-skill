@@ -11,7 +11,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from PIL import Image
 
-from . import generation, panels, splitting, toolkit
+from . import generation, layers, panels, photoshop, splitting, toolkit
 from .codex_panel import Codex
 from .library import MAX_BYTES, ROOT, original
 
@@ -81,12 +81,20 @@ class Handler(BaseHTTPRequestHandler):
             if self.command == "GET":
                 return self.get_resource(action, key)
             length = int(self.headers.get("Content-Length", "-1"))
-            maximum = MAX_BYTES if action in ("upload", "finish", "panel") else 128 * 1024
+            maximum = photoshop.MAX_DOCUMENT if action == "panel" else MAX_BYTES if action in ("upload", "finish", "layer") else 128 * 1024
             if not 0 <= length <= maximum:
                 return self.json({"error": "请求过大或缺少长度"}, 413)
             data = self.rfile.read(length)
             if len(data) != length:
                 raise ValueError("未收到完整数据")
+            if action == "layer":
+                query = parse_qs(url.query, max_num_fields=5)
+                request = dict(sourceSha256=query["source"][0], revision=int(query["revision"][0]))
+                center = (int(query["x"][0]), int(query["y"][0])) if "x" in query or "y" in query else None
+                with self.server.image_slots:
+                    panel = panels.get(self.library, key)
+                    panels.source_bytes(self.library, panel)
+                    return self.json(layers.add_png(self.library, panel, request, query["name"][0], data, center=center))
             if action == "panel":
                 name = parse_qs(url.query, max_num_fields=4).get("name", ["UI"])[0]
                 with self.server.image_slots:
@@ -121,14 +129,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(panels.get(library, key))
             case "source":
                 panel = panels.get(library, key)
+                if panel["document"]:
+                    with self.server.image_slots:
+                        return self.send_bytes(photoshop.reference(panels.source_bytes(library, panel)), "image/png")
                 content_type = "image/" + ("jpeg" if panel["ext"] == "jpg" else panel["ext"])
                 return self.send_bytes(panels.source_bytes(library, panel), content_type)
             case "part":
                 return self.send_bytes(panels.asset_bytes(library, key), "image/png")
             case "psd":
                 with self.server.export_slot:
-                    return self.send_bytes(toolkit.photoshop(library, key), "image/vnd.adobe.photoshop",
-                                           filename=f"UI-{key}.psd")
+                    raw = toolkit.photoshop(library, key)
+                    ext = "psb" if raw[4:6] == b"\x00\x02" else "psd"
+                    return self.send_bytes(raw, "image/vnd.adobe.photoshop", filename=f"UI-{key}.{ext}")
             case "toolkit":
                 with self.server.export_slot:
                     return self.send_bytes(toolkit.bundle(library, key), "application/zip", filename=f"UI-{key}.zip")
@@ -156,6 +168,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json({"error": "地址无效"}, 404)
 
     def change(self, action, key, body):
+        if action == "layout":
+            panel = panels.get(self.library, key)
+            panels.source_bytes(self.library, panel)
+            return layers.save(self.library, panel, body)
         library = self.library
         match action:
             case "handoff":

@@ -19,9 +19,19 @@ description: Reconstruct a complete game UI with Codex, inspect independent gene
 - 拖动滑杆混合原图和拆图，用双箭头一键切换。右侧按图层显示缩略图与文件名。未生成的图片只在完整原图缩略图上标记位置。选中图层检查坐标与尺寸，眼睛只控制预览。重绘内容及字体可能有差异，应具体说明。
 - 右上角下载当前面板的分层 PSD。原图单独保留，文字为独立像素层。未完成时默认显示原图，缺少的美术层用具名透明层标记。完成后默认显示拼合结果。下载不会触发生图。
 
+## Photoshop 图层与布局
+
+- 用同一个「＋」或 `panel-add` 打开 PSD、PSB。点组名展开子层。未编辑的文档按原字节下载。复杂蒙版或混合效果保留原件，仅供合成预览。
+- 新拆图按画面从底到顶排列。用 `groupPath` 名称数组表示嵌套组，相邻且路径相同的组件归入同组。只有同角色同尺寸的相同素材可用 `reuseOf` 指向已出现的组件名称。每个实例独立定位。
+- 在拆图视图拖动控件，PSD 中同一按钮的图层一起移动。用 `panel-layout PANEL_ID edit.json` 保存时提供当前 `sourceSha256`、`revision`，以及 `move`（组件 id、整数 x 和 y）、`paths`（全部组件 ID 到组路径的映射）或 `offsets`（控件槽位 ID 到相对原始位置的整数位移 [dx, dy]）。传入空的 offsets 对象恢复全部原位。原点在画布左上，单位为原图像素。
+- 图层基线记录所有层，运行时布局只投影可见层。`compositeOnly` 标记复杂效果和多画板文档，保留原件，不作为可直接交接的单屏处理。
+- 在可编辑 PSD 或已完成拆图的右下角点「＋」添加 PNG，也可拖到该面板。整图居中，超出画布时等比缩小显示。原件保存在面板素材目录。选中新增层可从布局移除，原件仍保留。页面底部的「＋」始终新建面板。
+- `panel-inspect PANEL_ID` 输出[图层基线](schemas/layers.schema.json)。用 [changes.json](schemas/changes.schema.json) 指定原图及布局摘要、目标层和同目录下的独立 PNG，执行 `panel-patch PANEL_ID changes.json` 新建修订面板。操作集合成员时两个命令都带 `--member MEMBER_ID`。同名图层用层级槽位 ID 区分。基线失效先重新读取。
+- `panel-pack ID [ID ...]` 按顺序输出[集合清单](schemas/collection.schema.json)、每个面板的原件、PSD 或 PSB、图层基线、[布局](schemas/layout.schema.json)及按摘要复用的完整素材。用 `panel-verify ZIP` 读回。逐项核对 pendingProviderComponents 和 partial，未完成的图层不能视为成品。
+
 ## 交接到游戏
 
-选择「复制游戏拼接指令」或运行 `station.py panel-handoff PANEL_ID`，获得本机原图及独立交接目录。需要 ZIP 时运行 `station.py panel-export PANEL_ID`。ZIP 另有以原图为画布的分层 PSD，PSD 只预览美术层。
+运行 `station.py panel-handoff PANEL_ID`，获得本机原图及独立交接目录。需要 ZIP 时运行 `station.py panel-export PANEL_ID`。ZIP 另有以原图为画布的分层 PSD，同时带有图层基线和布局。
 
 1. 读取 `manifest.json`，校验原图及 PNG 摘要。原点在左上方，单位为原图像素。按 `order` 从后向前绘制，`element` 对应 UXML 节点。
 2. `x/y/w/h` 定义目标可见区域。`native` 为完整 PNG 尺寸，`alpha` 是排除近透明噪点的可见范围。`frame` 定义整张含留白纹理的显示位置，允许越界。用它摆放完整纹理，避免二次扣除边距。

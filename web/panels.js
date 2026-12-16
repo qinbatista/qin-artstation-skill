@@ -19,15 +19,17 @@ async function copy(id) {
 
 function createScreen(summary) {
   const { id, name, width, height } = summary
-  const stem = name.replace(/\.(png|webp|jpe?g)$/i, '') || name
+  const stem = name.replace(/\.(png|webp|jpe?g|ps[db])$/i, '') || name
   const root = $('#screen').content.firstElementChild.cloneNode(true)
   const find = selector => root.querySelector(selector)
   const fold = find('.fold'), body = find('.screenBody')
   const viewport = find('.viewport'), surface = find('.surface'), sheet = find('.sheet')
   const run = find('.run'), handoff = find('.handoff')
+  const addLayer = find('.addLayer'), layerFiles = find('.layerFiles')
   const range = find('.mix input'), compare = find('.compare')
   const foldKey = 'artstation.fold.ui.' + id
-  const hidden = new Set()
+  const hidden = new Set(), collapsed = new Set()
+  let drag, moving = false, suppressClick = false
   let panel, selected, state = summary.state, autoFit = true, busy = false, revision = 0
 
   find('.name').id = 'screen-' + id
@@ -91,11 +93,12 @@ function createScreen(summary) {
     assembly.style.opacity = amount / 100
     source.hidden = amount === 100
     assembly.hidden = amount === 0
-    range.disabled = compare.disabled = !panel?.parts.length
+    range.disabled = compare.disabled = !panel?.parts.length || panel.compositeOnly
+    if (panel.compositeOnly) compare.title = '复杂效果保留在原始 Photoshop 文档中'
     range.setAttribute('aria-valuetext', '原图 ' + (100-amount) + '%，拆图 ' + amount + '%')
     range.style.setProperty('--mix', amount + '%')
     find('.percent').textContent = amount + '%'
-    compare.title = amount >= 50 ? '切换到原图' : '切换到拆图'
+    if (!panel.compositeOnly) compare.title = amount >= 50 ? '切换到原图' : '切换到拆图'
   }
   range.oninput = display
   compare.onclick = () => {
@@ -126,7 +129,7 @@ function createScreen(summary) {
     }
   }
   find('.source').onload = drawMaps
-  function layerRow(part, index) {
+  function layerRow(part, index, depth) {
     const label = part.role === 'label', muted = hidden.has(part.id)
     const filename = part.filename || part.name
     const detail = label ? part.text : part.available ? part.native.join(' × ') :
@@ -134,8 +137,8 @@ function createScreen(summary) {
     const thumb = label ? `<span class="typeSample">${esc(part.text)}</span>` :
       part.available ? `<img src="/api/part/${part.id}" alt="" loading="lazy">` :
       `<canvas data-map="${index}"></canvas>`
-    return `<div class="row ${muted ? 'muted' : ''}" data-kind="${part.role}">
-      <button data-toggle="${part.id}" aria-label="${muted?'显示':'隐藏'}${esc(filename)}" class="plain square">${icon(muted?'hidden':'visible')}</button>
+    return `<div class="row ${muted ? 'muted' : ''}" style="--depth:${depth}" data-kind="${part.role}">
+      <button data-toggle="${part.id}" ${panel.compositeOnly?'disabled':''} aria-label="${muted?'显示':'隐藏'}${esc(filename)}" class="plain square">${icon(muted?'hidden':'visible')}</button>
       <button data-select="${part.id}" title="${esc(filename)} · ${labels[part.role]} · ${esc(detail)}">
         <span class="thumbbox" aria-hidden="true">${thumb}</span>
         <span class="partName">${esc(filename)}</span>
@@ -143,6 +146,27 @@ function createScreen(summary) {
       </button></div>`
   }
 
+  function drawTree() {
+    const children = new Map(), parts = new Map(panel.parts.map((p, i) => [p.id, [p, i]]))
+    for (const row of panel.tree) {
+      if (!children.has(row.parentId)) children.set(row.parentId, [])
+      children.get(row.parentId).push(row)
+    }
+    function visit(parent) {
+      return (children.get(parent) || []).slice().reverse().map(row => {
+        if (parts.has(row.partId)) return layerRow(...parts.get(row.partId), row.depth)
+        if (!['artboard','group'].includes(row.kind)) return `<div class="layerNote">${esc(row.name)}</div>`
+        const open = !collapsed.has(row.id)
+        return `<button class="folderRow plain" style="--depth:${row.depth}" data-folder="${row.id}" aria-expanded="${open}">
+          ${icon('chevron')}${icon('folder')}<span class="partName">${esc(row.name)}</span></button>` + (open ? visit(row.id) : '')
+      }).join('')
+    }
+    const items = find('.items'), scroll = items.scrollTop
+    items.innerHTML = visit('')
+    items.scrollTop = scroll
+    drawMaps()
+    inspect()
+  }
   function inspect() {
     const part = panel.parts.find(p => p.id === selected)
     const info = find('.selection')
@@ -154,11 +178,13 @@ function createScreen(summary) {
     const label = part.role === 'label'
     info.innerHTML = `<div class="line"><b>${esc(part.filename || part.name)}</b>
       <button class="plain square" data-copy-part title="复制组件 ID · ${part.id}" aria-label="复制组件 ID">${icon('copy')}</button>
-      ${part.available ? `<a href="/api/part/${part.id}" download="${esc(part.filename)}">${icon('download')}PNG</a>` : ''}</div>
+      ${part.available ? `<a href="/api/part/${part.id}" download="${esc(part.filename)}">${icon('download')}PNG</a>` : ''}
+      ${part.addition ? `<button class="plain square" data-remove title="移除新增图层" aria-label="移除新增图层">${icon('close')}</button>` : ''}</div>
       <dl><dt>位置</dt><dd>X ${part.x}　Y ${part.y}</dd>
       <dt>原图范围</dt><dd>${part.w} × ${part.h} px</dd>
       <dt>${label ? '文字' : '素材尺寸'}</dt><dd>${label ? esc(part.text) : part.native ? part.native.join(' × ') + ' px' : '待生成'}</dd></dl>`
     find('[data-copy-part]').onclick = () => copy(part.id)
+    if (part.addition) find('[data-remove]').onclick = () => changeLayers([], part.id)
   }
   function drawParts() {
     const assembly = find('.assembly')
@@ -184,21 +210,22 @@ function createScreen(summary) {
       }
       el.dataset.id = part.id
       el.hidden = hidden.has(part.id)
+      el.style.opacity = part.opacity / 255
       position(el, part.frame || part)
       assembly.append(el)
     }
-    const items = find('.items')
-    const scroll = items.scrollTop
-    items.innerHTML = panel.parts.map(layerRow).reverse().join('')
-    items.scrollTop = scroll
-    drawMaps()
-    inspect()
+    drawTree()
     display()
   }
   find('.items').onclick = event => {
     const b = event.target.closest('button')
     if (!b) return
-    if (b.dataset.select) {
+    if (b.dataset.folder) {
+      const key = b.dataset.folder
+      if (collapsed.has(key)) collapsed.delete(key)
+      else collapsed.add(key)
+      drawTree()
+    } else if (b.dataset.select) {
       selected = selected === b.dataset.select ? null : b.dataset.select
       inspect()
     } else {
@@ -216,14 +243,114 @@ function createScreen(summary) {
       inspect()
     }
   }
-  sheet.onclick = event => {
-    if (!panel) return
+  function hit(event) {
     const rect = sheet.getBoundingClientRect()
     const x = (event.clientX-rect.left)*panel.width/rect.width, y=(event.clientY-rect.top)*panel.height/rect.height
-    const target = [...panel.parts].reverse().find(p => !hidden.has(p.id) && x>=p.x && y>=p.y && x<p.x+p.w && y<p.y+p.h)
+    return [...panel.parts].reverse().find(p => {
+      if (hidden.has(p.id)) return false
+      let {x:left,y:top,w,h} = p
+      if (panel.document && !p.addition && p.alpha) {
+        left += p.alpha[0]; top += p.alpha[1]
+        w = p.alpha[2]-p.alpha[0]; h = p.alpha[3]-p.alpha[1]
+      }
+      return x>=left && y>=top && x<left+w && y<top+h
+    })
+  }
+  function select(target) {
     selected = target?.id
-    inspect()
-    if (selected) find('[data-select="'+selected+'"]').scrollIntoView({block:'nearest'})
+    if (selected && !find('[data-select="'+selected+'"]')) {
+      let folder = target.parentId
+      while (folder) {
+        collapsed.delete(folder)
+        folder = panel.tree.find(row=>row.id===folder)?.parentId
+      }
+      drawTree()
+    } else inspect()
+    if (selected) find('[data-select="'+selected+'"]')?.scrollIntoView({block:'nearest'})
+  }
+  sheet.onclick = event => {
+    if (panel && !suppressClick) select(hit(event))
+    suppressClick = false
+  }
+  sheet.onpointerdown = event => {
+    suppressClick = false
+    if (!panel || drag || moving || active(panel.state) || !range.valueAsNumber || event.button !== 0) return
+    const part = hit(event)
+    if (!part?.controlId || part.locked || (!part.available && part.role !== 'label')) return
+    const scale = width / sheet.getBoundingClientRect().width
+    drag = {part, scale, x:event.clientX, y:event.clientY, pointer:event.pointerId, revision:panel.revision}
+    sheet.setPointerCapture(event.pointerId)
+  }
+  sheet.onpointermove = event => {
+    if (drag?.pointer !== event.pointerId) return
+    const {part, scale, x, y} = drag
+    if (!drag.move && Math.hypot(event.clientX-x,event.clientY-y) < 3) return
+    const dx = Math.round((event.clientX-x)*scale), dy = Math.round((event.clientY-y)*scale)
+    drag.move = {id:part.id, x:part.x+dx, y:part.y+dy}
+    for (const item of panel.parts) {
+      if (item.controlId === part.controlId) find('[data-id="'+item.id+'"]').style.translate = dx+'px '+dy+'px'
+    }
+    find('.outline').hidden = true
+  }
+  sheet.onpointercancel = () => { drag = null; drawParts() }
+  sheet.onpointerup = async event => {
+    if (drag?.pointer !== event.pointerId) return
+    const {part, revision, move} = drag
+    drag = null
+    if (!move) return
+    suppressClick = moving = download.disabled = true
+    selected = part.id
+    try {
+      await request('layout/'+id, {sourceSha256:panel.sha, revision, move})
+    } catch (error) { notify(error.message); drawParts() }
+    finally { await load(); moving = download.disabled = false; select(panel.parts.find(p => p.id === selected)) }
+  }
+
+  async function changeLayers(files, remove, point) {
+    if (!panel || moving || drag || busy || find('.layerActions').hidden) return
+    moving = download.disabled = addLayer.disabled = true
+    try {
+      const sourceSha256 = panel.sha
+      let revision = panel.revision
+      if (remove) {
+        await request('layout/'+id, {sourceSha256, revision, remove})
+        selected = null
+      }
+      for (const [i, file] of files.entries()) {
+        const name = file.name.replace(/\.png$/i,'') || 'PNG'
+        const query = new URLSearchParams({name, revision, source:sourceSha256})
+        if (point || i) {
+          query.set('x', Math.round((point?.x ?? width/2)+i*16))
+          query.set('y', Math.round((point?.y ?? height/2)+i*16))
+        }
+        const saved = await request('layer/'+id+'?'+query, file)
+        revision = saved.revision
+        selected = saved.id
+        range.value = 100
+      }
+    } catch (error) { notify(error.message) }
+    finally {
+      await load()
+      moving = download.disabled = addLayer.disabled = false
+      select(panel.parts.find(p => p.id === selected))
+    }
+  }
+  addLayer.onclick = () => layerFiles.click()
+  layerFiles.onchange = () => {
+    const files = Array.from(layerFiles.files)
+    layerFiles.value = ''
+    changeLayers(files)
+  }
+  body.ondrop = event => {
+    if (find('.layerActions').hidden) return
+    const files = Array.from(event.dataTransfer.files)
+    if (!files.length || !files.every(f => /\.png$/i.test(f.name))) return
+    event.preventDefault()
+    event.stopPropagation()
+    splitter.classList.remove('over')
+    const box = sheet.getBoundingClientRect()
+    const point = sheet.contains(event.target) ? {x:(event.clientX-box.left)*width/box.width, y:(event.clientY-box.top)*height/box.height} : null
+    changeLayers(files, null, point)
   }
 
   function updateState() {
@@ -239,7 +366,7 @@ function createScreen(summary) {
     } else find('progress').removeAttribute('value')
     find('.runbox').hidden = panel.state !== 'draft' && !processing
     run.disabled = busy || !!panel.stop || (!connected && !processing)
-    handoff.hidden = panel.state !== 'ready'
+    find('.layerActions').hidden = !['ready','document'].includes(panel.state) || panel.compositeOnly
     handoff.disabled = busy || missing
     find('.runText').textContent = processing ? '本步后暂停' : 'Codex 自动拆图'
     const messages = {
@@ -284,6 +411,10 @@ function createScreen(summary) {
   }
 
   const download = find('.psd')
+  if (summary.ext === 'psb') {
+    download.title = '下载分层 PSB'
+    download.setAttribute('aria-label','下载 PSB')
+  }
   download.onclick = async () => {
     download.disabled = true
     try {
@@ -292,10 +423,10 @@ function createScreen(summary) {
       const url = URL.createObjectURL(await response.blob())
       const link = document.createElement('a')
       link.href = url
-      link.download = stem.replace(/[\\/:*?"<>|]/g, '_') + '.psd'
+      link.download = stem.replace(/[\\/:*?"<>|]/g, '_') + (summary.ext === 'psb' ? '.psb' : '.psd')
       link.click()
       setTimeout(() => URL.revokeObjectURL(url), 30000)
-      if (state !== 'ready') notify('草稿 PSD 保留原图，待生成图层为空')
+      if (!['ready','document'].includes(state)) notify('草稿 PSD 保留原图，待生成图层为空')
     } catch (error) { notify(error.message) }
     finally { download.disabled = false }
   }
@@ -305,7 +436,8 @@ function createScreen(summary) {
     try {
       const next = await request('panel/' + id)
       if (ticket !== revision) return
-      const changed = JSON.stringify(panel?.parts) !== JSON.stringify(next.parts)
+      const changed = panel?.revision !== next.revision || JSON.stringify(panel?.parts) !== JSON.stringify(next.parts)
+      if (!panel) for (const part of next.parts) if (!part.visible) hidden.add(part.id)
       panel = next
       state = panel.state
       if (changed) drawParts()
@@ -320,8 +452,8 @@ function createScreen(summary) {
       root.scrollIntoView({block:'nearest'})
     }
     state = next.state
-    if (body.hidden) return
-    if (!panel || reveal || active(next.state) || panel.state !== next.state || panel.parts.length !== next.total) return load()
+    if (body.hidden || drag || moving) return
+    if (!panel || reveal || active(next.state) || panel.state !== next.state || panel.revision !== next.revision || panel.parts.length !== next.total) return load()
     updateState()
   }
   function remove() {
@@ -362,7 +494,8 @@ export async function upload(files) {
   let last
   for (const file of batch) {
     try {
-      if (file.size > 32*1024*1024) throw new Error('单张图片不能超过 32 MB')
+      const limit = /\.ps[db]$/i.test(file.name) ? 160 : 32
+      if (file.size > limit*1024*1024) throw new Error('文件不能超过 '+limit+' MB')
       last = await request('panel?name=' + encodeURIComponent(file.name), file)
     } catch (error) { notify(file.name + ' · ' + error.message) }
   }

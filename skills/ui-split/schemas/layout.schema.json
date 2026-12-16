@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "layout v1",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {"const":1},
+    "uiId": {"type":"string"},
+    "sourceSha256": {"type":"string","pattern":"^[a-f0-9]{64}$"},
+    "revision": {"type":"integer","minimum":0},
+    "canvas": {
+      "type": "object",
+      "properties": {"width":{"type":"integer","minimum":0},"height":{"type":"integer","minimum":0}},
+      "required": ["width","height"],
+      "additionalProperties": false
+    },
+    "baseId": {"type":"string"},
+    "compositeOnly": {"type":"boolean"},
+    "offsets": {
+      "type":"object",
+      "propertyNames":{"pattern":"^layer-[1-9][0-9]*(-[1-9][0-9]*)*$"},
+      "additionalProperties":{"type":"array","items":{"type":"integer"},"minItems":2,"maxItems":2}
+    },
+    "status": {"enum":["ready","source_only"]},
+    "partial": {"type":"boolean"},
+    "fullScreenAccepted": {"const":false},
+    "completedCount": {"type":"integer","minimum":0},
+    "effectiveCompletedCount": {"type":"integer","minimum":0},
+    "expectedCount": {"type":"integer","minimum":0},
+    "components": {
+      "type": "array",
+      "items": {
+        "allOf": [
+          {"$ref":"#/$defs/node"},
+          {
+            "if": {"properties":{"kind":{"const":"provider_image"}}},
+            "then": {"required":["sha256","url","sourceWidth","sourceHeight","sourceAlphaBounds"]}
+          }
+        ]
+      }
+    },
+    "pendingProviderComponents": {"type":"array","items":{"$ref":"#/$defs/node"}},
+    "layoutSha256": {"type":"string","pattern":"^[a-f0-9]{64}$"},
+    "screenLayoutBaseSha256": {"type":"string","pattern":"^[a-f0-9]{64}$"}
+  },
+  "required": [
+    "schemaVersion",
+    "uiId",
+    "sourceSha256",
+    "revision",
+    "canvas",
+    "baseId",
+    "compositeOnly",
+    "offsets",
+    "status",
+    "partial",
+    "fullScreenAccepted",
+    "completedCount",
+    "effectiveCompletedCount",
+    "expectedCount",
+    "components",
+    "pendingProviderComponents",
+    "layoutSha256",
+    "screenLayoutBaseSha256"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "node": {
+      "type": "object",
+      "properties": {
+        "id": {"type":"string","pattern":"^layer-[1-9][0-9]*(-[1-9][0-9]*)*$"},
+        "parentId": {"type":"string"},
+        "kind": {"enum":["provider_image","runtime_text","group"]},
+        "label": {"type":"string"},
+        "role": {"type":"string"},
+        "zIndex": {"type":"integer","minimum":0},
+        "visible": {"type":"boolean"},
+        "opacity": {"type":"integer","minimum":0,"maximum":255},
+        "blendMode": {"type":"string"},
+        "bounds": {
+          "type": "object",
+          "properties": {"x":{"type":"integer"},"y":{"type":"integer"},"width":{"type":"integer"},"height":{"type":"integer"}},
+          "required": ["x","y","width","height"],
+          "additionalProperties": false
+        },
+        "partId": {"type":"string"},
+        "controlId": {"type":"string"},
+        "frame": {
+          "type": "object",
+          "properties": {"x":{"type":"integer"},"y":{"type":"integer"},"width":{"type":"integer"},"height":{"type":"integer"}},
+          "required": ["x","y","width","height"],
+          "additionalProperties": false
+        },
+        "sourcePixelBounds": {
+          "type": "object",
+          "properties": {"x":{"type":"integer"},"y":{"type":"integer"},"width":{"type":"integer"},"height":{"type":"integer"}},
+          "required": ["x","y","width","height"],
+          "additionalProperties": false
+        },
+        "sha256": {"type":"string","pattern":"^[a-f0-9]{64}$"},
+        "url": {"type":"string","pattern":"^[a-zA-Z0-9_./-]+$"},
+        "sampleText": {"type":"string"},
+        "style": {"type":"object"}
+      },
+      "required": ["id","parentId","kind","label","role","zIndex","visible","opacity","blendMode","bounds"],
+      "additionalProperties": true,
+      "allOf": [
+        {
+          "if": {"properties":{"kind":{"const":"provider_image"}}},
+          "then": {"required":["partId","frame","sourcePixelBounds"]}
+        },
+        {"if":{"properties":{"kind":{"const":"runtime_text"}}},"then":{"required":["partId","sampleText","style"]}}
+      ]
+    }
+  }
+}

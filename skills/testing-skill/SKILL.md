@@ -7,6 +7,8 @@ description: Verify the local collection, generation, splitting and browser work
 
 Use the Python environment from [the setup guide](../../README.md). Run
 `python -B -m unittest discover -s skills/testing-skill/tests -v` from the checkout.
+[Photoshop tests](tests/test_photoshop.py) check folders, identical names, revision conflicts, selective replacement, shared textures and package integrity.
+
 [The runtime tests](tests/test_station.py) own the SQLite, loopback API, local model contract and PSD round-trip cases.
 [Panel tests](tests/test_panels.py) cover Codex consent, resume, native image integrity, UI Toolkit placement and the unpacked handoff with a deterministic renderer.
 Use a disposable library in `Cache/temp-*`. Leave the user's library untouched.

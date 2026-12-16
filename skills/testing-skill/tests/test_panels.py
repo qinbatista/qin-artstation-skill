@@ -97,8 +97,9 @@ class PanelTests(unittest.TestCase):
             uxml = ET.fromstring(archive.read("Panel.uxml"))
             document = PSDImage.open(BytesIO(archive.read("Panel.psd")))
             self.assertEqual(document.size, (65, 49))
-            self.assertEqual([layer.name for layer in document], ["底层", "按钮"])
-            self.assertEqual(document[0].left, -14)
+            self.assertEqual([layer.name for layer in document], ["原图", "底层.png", "按钮.png", "文字"])
+            self.assertEqual(document[1].left, -14)
+            self.assertEqual(archive.read("Panel.psd"), toolkit.photoshop(self.lib, self.key))
             self.assertEqual(uxml[0].attrib["src"], "Panel.uss")
             self.assertEqual(uxml[1][2].attrib["text"], label["text"])
             self.assertTrue(uxml[1][1].tag.endswith("}Button"))
@@ -152,8 +153,7 @@ class PanelTests(unittest.TestCase):
         self.assertEqual(folder.parent.parent.name, "temp-splits")
         with ZipFile(BytesIO(toolkit.bundle(self.lib, self.key))) as archive:
             for name in archive.namelist():
-                if name != "Panel.psd":
-                    self.assertEqual((folder / name).read_bytes(), archive.read(name))
+                self.assertEqual((folder / name).read_bytes(), archive.read(name))
         edited = folder / "Panel.uss"
         edited.write_text("edited by user")
         with self.assertRaisesRegex(ValueError, "已被修改"):

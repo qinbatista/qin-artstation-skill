@@ -29,7 +29,9 @@ Imports, inspection and export run locally. **Codex 自动拆图** requires a si
 - Drag the slider to blend **原图** with **拆图** or use the arrow button to switch between them. Double-click the canvas or focus it and press Enter to toggle actual size. The layer list shows each PNG by filename and thumbnail. Pending layers show their location on the full reference. Click a row to inspect its placement. Eye toggles affect the preview only.
 - The download icon in the top right saves a layered PSD at the original canvas size. It includes the reference, placed artwork and separate rasterized labels. Unfinished PSDs open on the reference with transparent placeholders for missing artwork. Completed PSDs open on the assembled layers. Inferred details and fonts can differ from the source. UI Toolkit labels remain editable.
 - Pause after the current step. Inspect saved results before explicitly resuming with `panel-run PANEL_ID --resume`. Completed images stay registered.
-- **复制游戏拼接指令** prepares a local folder and copies a prompt for an agent in your game project. The CLI command `panel-export PANEL_ID` creates a ZIP of the same UI files plus a source-size layered PSD for art inspection. Copy `Panel.uxml`, `Panel.uss` and `Images/` together. `manifest.json` records IDs, paint order, hashes, native sizes and placement. The layout positions each full texture so its visible bounds align with the source, preserving all PNG bytes. Font choice, behavior and screen adaptation belong in the game.
+- Add a PSD or PSB with the page **＋**. Expand folders and drag grouped controls in the split view. Use the smaller **＋** inside a finished panel or drop a PNG there to add a layer. Removing an added layer leaves the original file on disk. Unchanged documents download byte-for-byte. Files with artboards or complex effects retain their original structure for composite preview and download.
+- Use `panel-inspect` and `panel-patch` for source-bound edits. Use `panel-pack ID [ID ...]` and `panel-verify ZIP` to check folders, instance positions and shared files against the [portable schemas](skills/ui-split/schemas/).
+- `panel-handoff PANEL_ID` prepares a local folder and a prompt for an agent in your game project. The CLI command `panel-export PANEL_ID` creates a ZIP of the same UI files plus a source-size layered PSD for art inspection. Copy `Panel.uxml`, `Panel.uss` and `Images/` together. `manifest.json` records IDs, paint order, hashes, native sizes and placement. The layout positions each full texture so its visible bounds align with the source, preserving all PNG bytes. Font choice, behavior and screen adaptation belong in the game.
 - Standalone imports keep the original in the library. A panel opened from the gallery points to the selected image. Keep that image and generated components until you have saved your handoff.
 
 ## Storage and optional configuration
@@ -38,9 +40,9 @@ Imports, inspection and export run locally. **Codex 自动拆图** requires a si
 | --- | --- |
 | `Cache/remote-library/` | SQLite catalog including collection IDs, reviews, snapshots and job status |
 | `Cache/remote-styles/` | Original and promoted references, including inactive ones |
-| `Cache/remote-panels/` | Directly imported UI originals |
+| `Cache/remote-panels/` | Imported UI originals and manually added PNGs |
 | `Cache/temp-generated/` | Temporary originals returned by generation jobs |
-| `Cache/temp-splits/` | Native generated components, unpacked handoffs and CLI ZIP exports |
+| `Cache/temp-splits/` | Generated components, rebuildable PSD layer previews, handoffs and ZIP exports |
 
 All storage locations are local. The prefixes describe retention. There is no automatic sync or purge. Stop the service before backing up all lasting folders or moving a library. Keep any temporary images or exports you still need. Removing a temporary file leaves its historical record. Keep private files outside Git.
 

@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "layers v1",
+  "type": "object",
+  "properties": {
+    "sourceSha256": {"type":"string","pattern":"^[a-f0-9]{64}$"},
+    "memberId": {"type":["string","null"]},
+    "photoshopMaterialId": {"type":"string"},
+    "documentSha256": {"type":"string","pattern":"^[a-f0-9]{64}$"},
+    "layoutContentSha256": {"type":"string","pattern":"^[a-f0-9]{64}$"},
+    "canvas": {"type":"array","items":{"type":"integer","minimum":0},"minItems":2,"maxItems":2},
+    "layers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {"type":"string","pattern":"^layer-[1-9][0-9]*(-[1-9][0-9]*)*$"},
+          "name": {"type":"string"},
+          "parentId": {"type":"string"},
+          "kind": {"type":"string"},
+          "zIndex": {"type":"integer","minimum":0},
+          "visible": {"type":"boolean"},
+          "opacity": {"type":"integer","minimum":0,"maximum":255},
+          "blendMode": {"type":"string"},
+          "bounds": {
+            "type": "object",
+            "properties": {"x":{"type":"integer"},"y":{"type":"integer"},"width":{"type":"integer"},"height":{"type":"integer"}},
+            "required": ["x","y","width","height"],
+            "additionalProperties": false
+          },
+          "pixelSha256": {"anyOf":[{"type":"string","pattern":"^[a-f0-9]{64}$"},{"type":"null"}]}
+        },
+        "required": ["id","name","parentId","kind","zIndex","visible","opacity","blendMode","bounds","pixelSha256"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["sourceSha256","memberId","documentSha256","layoutContentSha256","canvas","layers"],
+  "additionalProperties": false
+}

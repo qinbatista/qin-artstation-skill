@@ -27,7 +27,7 @@
 </main>
 <main id="splitter" hidden>
   <div id="screens" class="panelList"></div>
-  <input type="file" accept="image/png,image/jpeg,image/webp" id="pick" multiple hidden>
+  <input type="file" accept="image/png,image/jpeg,image/webp,.psd,.psb" id="pick" multiple hidden>
   <button id="addScreen" class="addPanel" title="添加 UI 原图" aria-label="添加 UI 原图" hidden><span data-icon="plus"></span></button>
 </main>
 <template id="screen">
@@ -60,7 +60,11 @@
         </div>
         <div class="items"></div>
         <div class="selection" hidden></div>
-        <button class="handoff plain" hidden><span data-icon="copy"></span>复制游戏拼接指令</button>
+        <div class="layerActions" hidden>
+          <button class="handoff plain"><span data-icon="copy"></span>复制游戏拼接指令</button>
+          <button class="addLayer square plain" title="添加 PNG 图层" aria-label="添加 PNG 图层"><span data-icon="plus"></span></button>
+          <input class="layerFiles" type="file" accept="image/png" multiple hidden>
+        </div>
       </section>
     </div>
   </article>

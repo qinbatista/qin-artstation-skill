@@ -50,6 +50,9 @@ CREATE TABLE IF NOT EXISTS ui_parts(
  id TEXT PRIMARY KEY, panel TEXT NOT NULL REFERENCES ui_panels, seq INTEGER NOT NULL,
  spec TEXT NOT NULL, art TEXT, UNIQUE(panel,seq)
 );
+CREATE TABLE IF NOT EXISTS ui_layouts(
+ panel TEXT PRIMARY KEY REFERENCES ui_panels, revision INTEGER NOT NULL, data TEXT NOT NULL
+);
 """
 
 

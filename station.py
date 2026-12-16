@@ -5,7 +5,7 @@ from pathlib import Path
 import sqlite3
 import sys
 
-from artstation import generation, panels, splitting, toolkit
+from artstation import exchange, generation, layers, panels, photoshop, splitting, toolkit
 from artstation.codex_panel import Codex
 from artstation.library import Library, MAX_BYTES, ROOT, uid
 
@@ -54,6 +54,18 @@ def parser():
     auto.add_argument("--resume", action="store_true")
     sub.add_parser("panel-handoff").add_argument("id")
     sub.add_parser("panel-export").add_argument("id")
+    sub.add_parser("panel-pack").add_argument("ids", nargs="+")
+    sub.add_parser("panel-verify").add_argument("archive", type=Path)
+    layout = sub.add_parser("panel-layout", help="Apply a source-bound group assignment or move")
+    layout.add_argument("id")
+    layout.add_argument("changes", type=Path)
+    for command in ("panel-inspect", "panel-patch"):
+        item = sub.add_parser(command)
+        item.add_argument("id")
+        item.add_argument("--member")
+        item.add_argument("--material")
+        if command == "panel-patch":
+            item.add_argument("changes", type=Path)
     split = sub.add_parser("split", help="Legacy sheet utility, separate from UI panels")
     split.add_argument("image")
     options = split.add_mutually_exclusive_group(required=True)
@@ -103,7 +115,9 @@ def main(args):
         case "cancel":
             return generation.cancel(library, args.job)
         case "panel-add":
-            return panels.add(library, load(args.file), args.file.name)
+            if args.file.stat().st_size > photoshop.MAX_DOCUMENT:
+                raise ValueError("图片文件过大")
+            return panels.add(library, args.file.read_bytes(), args.file.name)
         case "panels":
             return panels.listing(library)
         case "panel":
@@ -114,6 +128,22 @@ def main(args):
             return panels.get(library, args.id, paths=True)
         case "panel-handoff":
             return toolkit.handoff(library, args.id)
+        case "panel-layout":
+            panel = panels.get(library, args.id)
+            panels.source_bytes(library, panel)
+            return layers.save(library, panel, json.loads(args.changes.read_bytes()))
+        case "panel-inspect" | "panel-patch":
+            panel = panels.get(library, args.id)
+            raw = toolkit.document_bytes(library, panel)
+            if args.command == "panel-inspect":
+                return photoshop.inventory(raw, panel["sha"], args.member, args.material)
+            changed, report = photoshop.patch_document(raw, panel["sha"], args.changes, args.member, args.material)
+            suffix = ".psb" if panel["ext"] == "psb" else ".psd"
+            return {**panels.add(library, changed, Path(panel["name"]).stem + "-revision" + suffix), **report}
+        case "panel-pack":
+            return exchange.collection(library, args.ids)
+        case "panel-verify":
+            return exchange.verify(args.archive)
         case "panel-export":
             data = toolkit.bundle(library, args.id)
             path = library.roots["splits"] / (args.id + ".zip")

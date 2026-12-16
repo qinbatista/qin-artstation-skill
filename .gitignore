@@ -13,4 +13,5 @@ __pycache__/
 *.jpeg
 *.webp
 *.psd
+*.psb
 *.zip

@@ -7,9 +7,10 @@ from zipfile import ZipFile
 
 from PIL import Image, ImageDraw, ImageFont
 from psd_tools import PSDImage
-from psd_tools.api.layers import PixelLayer
+from psd_tools.api.layers import Group, PixelLayer
+from psd_tools.constants import Compression
 
-from . import panels
+from . import layers, panels, photoshop as ps
 from .library import original
 
 
@@ -18,7 +19,18 @@ def layout(panel):
     ET.SubElement(tree, "Style", src="Panel.uss")
     root = ET.SubElement(tree, "ui:VisualElement", name="ui-panel")
     styles = [f"#ui-panel {{ width: {panel['width']}px; height: {panel['height']}px; position: relative; flex-shrink: 0; overflow: hidden; }}"]
-    for part in panel["parts"]:
+    parents = {"": root}
+    parts = {p["id"]: p for p in panel["parts"]}
+    for row in panel["tree"]:
+        parent = parents[row["parentId"]]
+        if row["kind"] in ("group", "artboard"):
+            group = "group-" + row["id"]
+            parents[row["id"]] = ET.SubElement(parent, "ui:VisualElement", name=group, **{"picking-mode": "Ignore"})
+            styles.append(f"#{group} {{ position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; }}")
+            continue
+        if not row.get("partId"):
+            continue
+        part = parts[row["partId"]]
         role = part["role"]
         tag = {"label": "Label", "button": "Button"}.get(role, "VisualElement")
         name = "part-" + part["id"]
@@ -27,11 +39,15 @@ def layout(panel):
             fields["picking-mode"] = "Ignore"
         if role == "label":
             fields["text"] = part["text"]
-        ET.SubElement(root, "ui:" + tag, fields)
+        ET.SubElement(parent, "ui:" + tag, fields)
         frame = part.get("frame", part)
         styles.append(f"#{name} {{ position: absolute; left: {frame['x']}px; top: {frame['y']}px; "
                       f"width: {frame['w']}px; height: {frame['h']}px; margin: 0; padding: 0; "
                       "border-width: 0; background-color: rgba(0, 0, 0, 0);")
+        if not part["visible"]:
+            styles.append("  display: none;")
+        if part["opacity"] != 255:
+            styles.append(f"  opacity: {part['opacity']/255:.6f};")
         if role == "label":
             styles.append(f"  color: {part['color']}; -unity-text-align: middle-center; font-size: {part['fontSize']}px;")
         else:
@@ -42,37 +58,27 @@ def layout(panel):
 
 
 def _add_layer(document, image, frame, name, visible=True):
-    layer = PixelLayer.frompil(image, document, left=frame["x"], top=frame["y"])
+    layer = PixelLayer.frompil(image, document, left=frame["x"], top=frame["y"], compression=Compression.ZIP)
     layer.name = name
     layer.visible = visible
     return name, frame["x"], frame["y"], image.width, image.height, visible
 
 
 def _save_psd(document, expected):
-    stream = BytesIO()
-    document.save(stream)
-    stream.seek(0)
-    check = PSDImage.open(stream)
-    if check.size != document.size or len(check) != len(expected):
+    raw = ps.write(document)
+    check = ps.open_document(raw)
+    leaves = [layer for layer in check.descendants() if not layer.is_group()]
+    if check.size != document.size or len(leaves) != len(expected):
         raise ValueError("PSD 画布校验失败")
-    for layer, record in zip(check, expected, strict=True):
+    for layer, record in zip(leaves, expected, strict=True):
         if (layer.name, layer.left, layer.top, layer.width, layer.height, layer.visible) != record:
             raise ValueError("PSD 图层校验失败")
-    return stream.getvalue()
+    return raw
 
 
 def _placed_png(data, frame):
     with Image.open(BytesIO(data)) as image:
         return image.convert("RGBA").resize((frame["w"], frame["h"]), Image.Resampling.LANCZOS)
-
-
-def layered_preview(size, layers):
-    document = PSDImage.frompil(Image.new("RGBA", size))
-    expected = []
-    for part, data in layers:
-        frame = part["frame"]
-        expected.append(_add_layer(document, _placed_png(data, frame), frame, part["name"]))
-    return _save_psd(document, expected)
 
 
 def _label(part):
@@ -102,13 +108,33 @@ def _label(part):
 def photoshop(library, key):
     """Export one panel on its original canvas, including work in progress."""
     panel = panels.get(library, key)
-    source, _ = original(panels.source_bytes(library, panel))
+    return document_bytes(library, panel)
+
+
+def document_bytes(library, panel):
+    raw = panels.source_bytes(library, panel)
+    if panel["document"]:
+        return layers.edited_document(raw, panel, lambda p: _placed_png(panels.asset_bytes(library, p["id"]), p["frame"]))
+    source, _ = original(raw)
     document = PSDImage.frompil(Image.new("RGBA", source.size))
     complete = panel["state"] == "ready" and all(
         p["role"] == "label" or p.get("available") for p in panel["parts"])
     expected = [_add_layer(document, source, {"x": 0, "y": 0}, "原图", not complete)]
-    for part in panel["parts"]:
+    parents = {"": document}
+    parts = {p["id"]: p for p in panel["parts"]}
+    total = source.width * source.height
+    for row in panel["tree"]:
+        parent = parents[row["parentId"]]
+        if row["kind"] == "group":
+            group = Group.new(parent)
+            group.name = row["name"]
+            parents[row["id"]] = group
+            continue
+        part = parts[row["partId"]]
         frame = part.get("frame", part)
+        total += frame["w"] * frame["h"]
+        if total > ps.MAX_LAYER_PIXELS or max(frame["w"], frame["h"]) > 30000:
+            raise ValueError("组件尺寸超过 PSD 导出上限")
         if part["role"] == "label":
             image, name = _label(part), part["name"]
         elif part.get("available"):
@@ -118,17 +144,18 @@ def photoshop(library, key):
             # Keep planned bounds without extracting any pixels from the reference.
             image = Image.new("RGBA", (frame["w"], frame["h"]))
             name = ("[文件缺失] " if part.get("native") else "[待生成] ") + part["filename"]
-        expected.append(_add_layer(document, image, frame, name, complete))
+        expected.append(_add_layer(parent, image, frame, name, complete))
     return _save_psd(document, expected)
 
 
 def resources(library, key):
     panel = panels.get(library, key)
-    if panel["state"] != "ready":
+    if panel["compositeOnly"] or panel["state"] not in ("ready", "document"):
         raise ValueError("所有组件生成后才能导出")
     panels.source_bytes(library, panel)
     metadata = {k: panel[k] for k in ("id", "width", "height", "sha")}
-    manifest = {"schema": 1, "source": metadata, "coordinates": "top-left pixels, back to front", "parts": []}
+    manifest = {"schema": 1, "source": metadata, "coordinates": "top-left pixels, back to front",
+                "revision": panel["revision"], "tree": panel["tree"], "parts": []}
     uxml, uss = layout(panel)
     files = {"Panel.uxml": uxml, "Panel.uss": uss.encode()}
     for part in panel["parts"]:
@@ -139,13 +166,17 @@ def resources(library, key):
             files[record["file"]] = panels.asset_bytes(library, part["id"])
         manifest["parts"].append(record)
     files["manifest.json"] = json.dumps(manifest, ensure_ascii=False, indent=2).encode()
+    from .exchange import snapshot
+    raw = document_bytes(library, panel)
+    files.update(snapshot(panel, raw))
+    files["Panel.psb" if panel["ext"] == "psb" else "Panel.psd"] = raw
     return manifest, files
 
 
 def handoff(library, key):
     """Make an immutable, unpacked handoff for an agent working in another directory."""
     manifest, files = resources(library, key)
-    fingerprint = sha256(files["manifest.json"] + files["Panel.uxml"] + files["Panel.uss"]).hexdigest()[:12]
+    fingerprint = sha256(files["manifest.json"] + files["Panel.uxml"] + files["Panel.uss"] + files["layers.json"]).hexdigest()[:12]
     root = library.roots["splits"]
     folder = root / key / f"Unity-{fingerprint}"
     for name, data in files.items():
@@ -163,12 +194,9 @@ def handoff(library, key):
 
 
 def bundle(library, key):
-    manifest, files = resources(library, key)
-    size = (manifest["source"]["width"], manifest["source"]["height"])
-    layers = [(part, files[part["file"]]) for part in manifest["parts"] if "file" in part]
+    _, files = resources(library, key)
     stream = BytesIO()
     with ZipFile(stream, "w") as archive:
         for name, data in files.items():
             archive.writestr(name, data)
-        archive.writestr("Panel.psd", layered_preview(size, layers))
     return stream.getvalue()

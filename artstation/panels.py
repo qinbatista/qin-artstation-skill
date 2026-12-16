@@ -5,6 +5,7 @@ import os
 import re
 import time
 
+from . import layers
 from .library import clean, one, original, uid
 
 ROLES = ("background", "panel", "button", "icon", "illustration", "label")
@@ -12,6 +13,8 @@ ACTIVE = ("planning", "generating")
 
 
 def add(library, data, name, image=None):
+    if data.startswith(b"8BPS") and image is None:
+        return layers.import_document(library, data, name)
     source, ext = original(data)
     key = uid()
     digest = sha256(data).hexdigest()
@@ -48,7 +51,8 @@ def from_image(library, image_id):
 def listing(library):
     with library.connect() as db:
         return [dict(r) for r in db.execute("""
-            SELECT p.id, p.name, p.width, p.height, p.state, p.stop,
+            SELECT p.id, p.name, p.width, p.height, p.ext, p.state, p.stop,
+                   COALESCE((SELECT revision FROM ui_layouts WHERE panel=p.id),0) AS revision,
                    (SELECT count(*) FROM ui_parts WHERE panel=p.id) AS total
             FROM ui_panels p ORDER BY p.rowid DESC""")]
 
@@ -67,7 +71,8 @@ def source_bytes(library, panel):
 
 
 def asset_path(library, part):
-    root = library.roots["splits"]
+    added = "spec" in part.keys() and json.loads(part["spec"]).get("addition")
+    root = library.roots["panels" if added else "splits"]
     path = root / part["panel"] / (part["id"] + ".png")
     if path.is_symlink() or not path.resolve().is_relative_to(root):
         raise ValueError("组件路径无效")
@@ -103,6 +108,7 @@ def get(library, key, *, paths=False):
     with library.connect() as db:
         panel = one(db, "SELECT * FROM ui_panels WHERE id=?", (key,))
         parts = db.execute("SELECT * FROM ui_parts WHERE panel=? ORDER BY seq", (key,)).fetchall()
+        layout = db.execute("SELECT * FROM ui_layouts WHERE panel=?", (key,)).fetchone()
     panel.pop("owner")
     panel.pop("run")
     panel["parts"] = []
@@ -118,6 +124,12 @@ def get(library, key, *, paths=False):
             if paths:
                 part["path"] = str(path)
         panel["parts"].append(part)
+    layers.project(panel, layout)
+    if panel["document"]:
+        missing = {part["layerId"]: part for part in panel["parts"]
+                   if not part["available"] and not part.get("addition")}
+        if missing:
+            layers.restore_channels(library, panel, source_bytes(library, panel), missing)
     if paths:
         if panel["image"]:
             path = library.path(library.image(panel["image"]))
@@ -146,6 +158,14 @@ def validate_plan(plan, width, height):
         if any(ord(c) < 32 and c not in "\n\t" for c in name + text):
             raise ValueError("组件文字无效")
         spec = dict(name=name, role=role, description=description, text=text, x=x, y=y, w=w, h=h)
+        if "groupPath" in part:
+            spec["groupPath"] = layers.group_path(part["groupPath"])
+        if part.get("reuseOf"):
+            matches = [p for p in result if p["name"] == part["reuseOf"]]
+            if len(matches) != 1 or role in ("label", "background") or matches[0].get("reuseOf") or any(
+                    matches[0][k] != spec[k] for k in ("role", "w", "h")):
+                raise ValueError("复用组件必须绑定先前唯一且同类型、同尺寸的原件")
+            spec["reuseOf"] = result.index(matches[0]) + 1
         if role == "label":
             color = part.get("color", "")
             spec["color"] = color if re.fullmatch(r"#[a-fA-F0-9]{6}", color) else "#ffffff"
@@ -206,6 +226,10 @@ def pause(library, key):
 
 def save_art(library, panel, part, data, token):
     info = art_info(data, part, panel)
+    if part.get("offset"):
+        dx, dy = part["offset"]
+        info["frame"]["x"] -= dx
+        info["frame"]["y"] -= dy
     path = asset_path(library, {"panel": panel["id"], "id": part["id"]})
     path.parent.mkdir(parents=True, exist_ok=True)
     with library.connect(True) as db:
@@ -247,7 +271,10 @@ def process(library, key, token, renderer):
                 continue
             if should_pause(library, key, token):
                 return
-            asset = renderer.generate(data, panel, part)
+            if part.get("reuseOf"):
+                asset = asset_bytes(library, panel["parts"][part["reuseOf"] - 1]["id"])
+            else:
+                asset = renderer.generate(data, panel, part)
             save_art(library, panel, part, asset, token)
         with library.connect(True) as db:
             db.execute("UPDATE ui_panels SET state='ready',run=NULL,owner=NULL,stop=0 WHERE id=? AND run=?", (key, token))

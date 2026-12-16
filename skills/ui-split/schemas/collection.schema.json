@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "collection v1",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {"const":1},
+    "splitMode": {"enum":["ordinary","collection"]},
+    "memberCount": {"type":"integer","minimum":0},
+    "uniqueOriginalCount": {"type":"integer","minimum":0},
+    "members": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "memberId": {"type":"string"},
+          "sourceSha256": {"type":"string","pattern":"^[a-f0-9]{64}$"},
+          "source": {"type":"string","pattern":"^[a-zA-Z0-9_./-]+$"},
+          "file": {"type":"string","pattern":"^[a-zA-Z0-9_./-]+$"},
+          "psdSha256": {"type":"string","pattern":"^[a-f0-9]{64}$"},
+          "canvas": {"type":"array","items":{"type":"integer","minimum":0}},
+          "layoutSha256": {"type":"string","pattern":"^[a-f0-9]{64}$"},
+          "layout": {"type":"string","pattern":"^[a-zA-Z0-9_./-]+$"},
+          "layers": {"type":"string","pattern":"^[a-zA-Z0-9_./-]+$"},
+          "splitStatus": {"enum":["complete","source_only","partial","saved_document_only"]},
+          "expectedComponents": {"type":"integer","minimum":0},
+          "completedComponents": {"type":"integer","minimum":0},
+          "pendingComponents": {"type":"array","items":{"type":"string","pattern":"^layer-[1-9][0-9]*(-[1-9][0-9]*)*$"}},
+          "instances": {"type":"array","items":{"type":"object"}}
+        },
+        "required": [
+          "memberId",
+          "sourceSha256",
+          "source",
+          "file",
+          "psdSha256",
+          "canvas",
+          "layoutSha256",
+          "layout",
+          "layers",
+          "splitStatus",
+          "expectedComponents",
+          "completedComponents",
+          "pendingComponents",
+          "instances"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "materialCount": {"type":"integer","minimum":0},
+    "instanceCount": {"type":"integer","minimum":0},
+    "materials": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "file": {"type":"string","pattern":"^[a-zA-Z0-9_./-]+$"},
+          "sha256": {"type":"string","pattern":"^[a-f0-9]{64}$"},
+          "size": {"type":"array","items":{"type":"integer","minimum":0}}
+        },
+        "required": ["file","sha256","size"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "splitMode",
+    "memberCount",
+    "uniqueOriginalCount",
+    "members",
+    "materialCount",
+    "instanceCount",
+    "materials"
+  ],
+  "additionalProperties": false
+}
