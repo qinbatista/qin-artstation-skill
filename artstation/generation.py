@@ -12,7 +12,7 @@ from PIL import Image, ImageOps
 from .library import MAX_BYTES, clean, one, original, uid
 
 
-def prepare(library, style, prompt, engine="agent"):
+def prepare(library, style, prompt, engine="agent", edit=None):
     if engine not in ("agent", "pattern", "local"):
         raise ValueError("未知生成方式")
     if engine == "local" and not library.sd_port:
@@ -23,6 +23,10 @@ def prepare(library, style, prompt, engine="agent"):
         snapshot = one(db, "SELECT * FROM styles WHERE id=?", (style,))
         refs = db.execute("""SELECT id,sha FROM images WHERE style=? AND kind='reference' AND active=1 ORDER BY rowid""", (style,))
         snapshot["references"] = [dict(row) for row in refs]
+        if edit is not None:
+            if engine == "pattern" or not any(ref["id"] == edit for ref in snapshot["references"]):
+                raise ValueError("请选中本集合已启用的参考图进行修订")
+            snapshot["edit"] = edit
         if engine == "pattern" and not snapshot["references"]:
             raise ValueError("请先添加至少一张参考图")
         db.execute("INSERT INTO jobs(id,style,engine,prompt,snapshot,state,created) VALUES(?,?,?,?,?,?,?)",
@@ -52,6 +56,10 @@ def cancel(library, job):
 
 def reference_sheet(library, snapshot):
     refs = snapshot["references"]
+    if snapshot.get("edit"):
+        source, extension = original(library.read(library.image(snapshot["edit"])))
+        source.thumbnail((1024, 1024), Image.Resampling.LANCZOS)
+        return source
     side = int(np.ceil(np.sqrt(len(refs))))
     cell = max(1, 1024 // side)
     sheet = Image.new("RGB", (cell * side, cell * side), "#ededed")
@@ -64,7 +72,7 @@ def reference_sheet(library, snapshot):
 
 
 def pattern(sheet, seed):
-    """Fold a sampled color field into a new seamless mirrored rosette."""
+    """Fold sampled reference pixels into a mirrored rosette."""
     digest = sha256(seed.encode()).digest()
     y, x = np.mgrid[-512:512, -512:512].astype("float32") / 512
     radius = np.hypot(x, y)
@@ -84,7 +92,9 @@ def diffuse(port, snapshot, prompt, sheet):
     if sheet:
         stream = BytesIO()
         sheet.save(stream, "PNG")
-        body.update(init_images=[b64encode(stream.getvalue()).decode()], denoising_strength=0.78)
+        if snapshot.get("edit"):
+            body.update(width=max(8, sheet.width // 8 * 8), height=max(8, sheet.height // 8 * 8))
+        body.update(init_images=[b64encode(stream.getvalue()).decode()], denoising_strength=0.45 if snapshot.get("edit") else 0.78)
         action = "img2img"
     connection = HTTPConnection("127.0.0.1", port, timeout=300)
     try:

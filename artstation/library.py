@@ -141,9 +141,9 @@ class Library:
                 if paths:
                     item["path"] = str(path)
             result["images"] = images
-            result["jobs"] = [dict(row) for row in db.execute( "SELECT id,engine,prompt,state,error,result,created FROM jobs WHERE style=? ORDER BY rowid DESC", (style,))]
-            result["reviews"] = [dict(row) for row in db.execute( "SELECT * FROM reviews WHERE style=? ORDER BY rowid DESC", (style,))]
-            result["splits"] = [dict(row) for row in db.execute( "SELECT * FROM splits WHERE image IN (SELECT id FROM images WHERE style=?) ORDER BY rowid DESC", (style,))]
+            result["jobs"] = [dict(row) for row in db.execute("SELECT id,engine,prompt,state,error,result,created,json_extract(snapshot,'$.edit') AS edit FROM jobs WHERE style=? ORDER BY rowid DESC", (style,))]
+            result["reviews"] = [dict(row) for row in db.execute("SELECT * FROM reviews WHERE style=? ORDER BY rowid DESC", (style,))]
+            result["splits"] = [dict(row) for row in db.execute("SELECT * FROM splits WHERE image IN (SELECT id FROM images WHERE style=?) ORDER BY rowid DESC", (style,))]
             return result
 
     def update(self, style, revision, *, name=None, notes=None, comment="", enable=(), disable=()):
@@ -166,7 +166,7 @@ class Library:
                 db.execute("INSERT INTO reviews VALUES(?,?,?,?)", (style, revision, comment.strip(), int(time.time())))
         return {"id": style, "revision": revision + 1}
 
-    def add(self, style, data, filename, *, job=None):
+    def add(self, style, data, filename, *, job=None, replace=None):
         image, ext = original(data)
         kind = "generated" if job else "reference"
         item = dict(id=uid(), style=style, kind=kind, name=clean(filename, 255, True), ext=ext, width=image.width, height=image.height, sha=sha256(data).hexdigest(), created=int(time.time()))
@@ -174,7 +174,14 @@ class Library:
         target = None
         try:
             with self.connect(True) as db:
-                one(db, "SELECT id FROM styles WHERE id=?", (style,))
+                current = one(db, "SELECT revision FROM styles WHERE id=?", (style,))
+                if replace:
+                    if current["revision"] != replace["revision"]:
+                        raise ValueError("画风已变化，请手动选择参考图")
+                    before = one(db, "SELECT sha FROM images WHERE id=? AND style=? AND kind='reference' AND active=1", (replace["edit"], style))
+                    if before["sha"] == item["sha"]:
+                        raise ValueError("修订图与原图相同")
+                    db.execute("UPDATE images SET active=0 WHERE id=?", (replace["edit"],))
                 if job:
                     record = one(db, "SELECT * FROM jobs WHERE id=? AND style=?", (job, style))
                     if record["state"] == "done":
@@ -183,11 +190,16 @@ class Library:
                         raise ValueError("任务已经关闭")
                 else:
                     old = db.execute("SELECT * FROM images WHERE style=? AND kind='reference' AND sha=?", (style, item["sha"])).fetchone()
-                    if old and self.path(old).exists():
-                        self.read(old)
-                        return {**dict(old), "duplicate": True}
                     if old:
                         item = dict(old)
+                        if not item["active"]:
+                            db.execute("UPDATE images SET active=1 WHERE id=?", (item["id"],))
+                            item["active"] = 1
+                        if self.path(old).exists():
+                            self.read(old)
+                            if replace or not old["active"]:
+                                db.execute("UPDATE styles SET revision=revision+1 WHERE id=?", (style,))
+                            return {**item, "duplicate": bool(old["active"] and not replace)}
                     db.execute("UPDATE styles SET revision=revision+1 WHERE id=?", (style,))
                 path = self.path(item)
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -205,8 +217,15 @@ class Library:
             raise
         return item
 
-    def promote(self, image_id):
+    def promote(self, image_id, replace=False):
         item = self.image(image_id)
         if item["kind"] != "generated":
             raise ValueError("请选择生成图")
-        return self.add(item["style"], self.read(item), item["name"])
+        snapshot = None
+        if replace:
+            with self.connect() as db:
+                record = one(db, "SELECT snapshot FROM jobs WHERE result=?", (image_id,))
+            snapshot = json.loads(record["snapshot"])
+            if not snapshot.get("edit"):
+                raise ValueError("请选择修订图")
+        return self.add(item["style"], self.read(item), item["name"], replace=snapshot)

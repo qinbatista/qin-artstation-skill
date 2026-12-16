@@ -31,10 +31,13 @@ def parser():
     add = sub.add_parser("add")
     add.add_argument("style")
     add.add_argument("files", type=Path, nargs="+")
-    sub.add_parser("promote").add_argument("image")
+    promote = sub.add_parser("promote")
+    promote.add_argument("image")
+    promote.add_argument("--replace", action="store_true", help="Deactivate the edited reference after approval")
     generate = sub.add_parser("generate")
     generate.add_argument("style")
     generate.add_argument("prompt")
+    generate.add_argument("--edit", help="Active reference image ID to revise")
     generate.add_argument("--engine", choices=["agent", "local", "pattern"], default="agent")
     sub.add_parser("job").add_argument("job")
     finish = sub.add_parser("finish")
@@ -76,9 +79,9 @@ def main(args):
         case "add":
             return [library.add(args.style, load(path), path.name) for path in args.files]
         case "promote":
-            return library.promote(args.image)
+            return library.promote(args.image, args.replace)
         case "generate":
-            key = generation.prepare(library, args.style, args.prompt, args.engine)
+            key = generation.prepare(library, args.style, args.prompt, args.engine, args.edit)
             if args.engine != "agent":
                 generation.run(library, key)
             return generation.recipe(library, key)

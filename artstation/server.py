@@ -133,9 +133,9 @@ class Handler(BaseHTTPRequestHandler):
             case "update":
                 return library.update(key, **body)
             case "promote":
-                return library.promote(key)
+                return library.promote(key, replace=body.get("replace") is True)
             case "generate":
-                job = generation.prepare(library, key, body["prompt"], body["engine"])
+                job = generation.prepare(library, key, body["prompt"], body["engine"], body.get("edit"))
                 if body["engine"] != "agent":
                     task = self.server.worker.submit(generation.run, library, job)
                     task.add_done_callback(lambda done: done.exception())  # Failure is recorded in the job row.
