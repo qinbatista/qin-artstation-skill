@@ -1,7 +1,6 @@
 import { $, api as request, esc, icon, notify } from './common.js'
 
 const labels = {background:'背景',panel:'面板',button:'按钮',icon:'图标',illustration:'插图',label:'文字'}
-const status = {draft:'未拆图', planning:'识别中', generating:'生成中', ready:'已完成', paused:'已暂停', failed:'需检查'}
 
 function position(node, rect) {
   Object.assign(node.style, {left:rect.x+'px', top:rect.y+'px', width:rect.w+'px', height:rect.h+'px'})
@@ -20,6 +19,7 @@ async function copy(id) {
 
 function createScreen(summary) {
   const { id, name, width, height } = summary
+  const stem = name.replace(/\.(png|webp|jpe?g)$/i, '') || name
   const root = $('#screen').content.firstElementChild.cloneNode(true)
   const find = selector => root.querySelector(selector)
   const fold = find('.fold'), body = find('.screenBody')
@@ -28,16 +28,16 @@ function createScreen(summary) {
   const range = find('.mix input'), compare = find('.compare')
   const foldKey = 'artstation.fold.ui.' + id
   const hidden = new Set()
-  let panel, selected, autoFit = true, busy = false, revision = 0
+  let panel, selected, state = summary.state, autoFit = true, busy = false, revision = 0
 
   find('.name').id = 'screen-' + id
-  find('.name').textContent = name
+  find('.name').textContent = stem.replace(/[-_]0\d+$/, '').trim() || stem
   fold.title = name
   root.setAttribute('aria-labelledby', 'screen-' + id)
   body.id = 'screenBody-' + id
   fold.setAttribute('aria-controls', body.id)
-  find('.copyStyle span').textContent = 'ID ' + id
-  find('.copyStyle').onclick = () => copy(id)
+  find('.screenId').textContent = 'ID ' + id
+  find('.screenId').onclick = () => copy(id)
   sheet.style.width = width + 'px'
   sheet.style.height = height + 'px'
   find('.source').onerror = () => {
@@ -226,19 +226,12 @@ function createScreen(summary) {
     if (selected) find('[data-select="'+selected+'"]').scrollIntoView({block:'nearest'})
   }
 
-  function showStatus(row) {
-    const state = find('.status')
-    find('.count').textContent = row.total ?? row.parts?.length ?? ''
-    state.textContent = row.stop ? '即将暂停' : status[row.state]
-    state.dataset.state = row.state
-  }
   function updateState() {
     if (!panel) return
     const processing = active(panel.state)
     const art = panel.parts.filter(p => p.role !== 'label')
     const done = art.filter(p => p.available).length
     const missing = art.some(p => p.native && !p.available)
-    showStatus(panel)
     find('progress').hidden = !processing
     if (art.length) {
       find('progress').max = art.length
@@ -257,8 +250,8 @@ function createScreen(summary) {
     const detail = missing ? '临时素材已清理，请恢复原件。' :
       !connected && !processing && panel.state !== 'ready' ? '请安装并登录 Codex CLI 后重启服务。' : messages[panel.state] || ''
     find('.message').textContent = detail
-    find('.status').title = detail
-    if (missing) find('.status').textContent = '缺少文件'
+    if (missing || panel.state === 'failed') find('.items').title = detail
+    else find('.items').removeAttribute('title')
   }
   run.onclick = async () => {
     if (busy || !panel || (panel.state !== 'draft' && !active(panel.state))) return
@@ -299,10 +292,10 @@ function createScreen(summary) {
       const url = URL.createObjectURL(await response.blob())
       const link = document.createElement('a')
       link.href = url
-      link.download = name.replace(/\.(png|webp|jpe?g)$/i, '').replace(/[\\/:*?"<>|]/g, '_') + '.psd'
+      link.download = stem.replace(/[\\/:*?"<>|]/g, '_') + '.psd'
       link.click()
       setTimeout(() => URL.revokeObjectURL(url), 30000)
-      if (find('.status').dataset.state !== 'ready') notify('草稿 PSD 保留原图，待生成图层为空')
+      if (state !== 'ready') notify('草稿 PSD 保留原图，待生成图层为空')
     } catch (error) { notify(error.message) }
     finally { download.disabled = false }
   }
@@ -314,6 +307,7 @@ function createScreen(summary) {
       if (ticket !== revision) return
       const changed = JSON.stringify(panel?.parts) !== JSON.stringify(next.parts)
       panel = next
+      state = panel.state
       if (changed) drawParts()
       updateState()
     } catch (error) {
@@ -325,7 +319,7 @@ function createScreen(summary) {
       expanded(true)
       root.scrollIntoView({block:'nearest'})
     }
-    showStatus(next)
+    state = next.state
     if (body.hidden) return
     if (!panel || reveal || active(next.state) || panel.state !== next.state || panel.parts.length !== next.total) return load()
     updateState()

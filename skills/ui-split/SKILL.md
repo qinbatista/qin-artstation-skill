@@ -7,7 +7,7 @@ description: Reconstruct a complete game UI with Codex, inspect independent gene
 
 ## 选择原图
 
-在[项目环境](../../README.md)中使用同一个资料库。打开「UI 拆图」，用底部的「＋」添加一张或多张完整界面，也可以在参考图、生成图上选择「拆图」。每张图独立成一个面板，点文件名可一起折叠原图与组件。命令行用 `station.py panel-add FILE` 添加，用 `station.py panels` 查看列表。用 `station.py panel PANEL_ID` 读取原图路径、尺寸、摘要和当前进度。同名图片按 ID 区分。先确认图像方向、透明区域与实际内容。
+在[项目环境](../../README.md)中使用同一个资料库。打开「UI 拆图」，用底部的「＋」添加一张或多张完整界面，也可以在参考图、生成图上选择「拆图」。每张图独立成一个面板，点名称一起折叠原图与组件，点旁边的 ID 复制。悬停名称可查看原始文件名。命令行用 `station.py panel-add FILE` 添加，用 `station.py panels` 查看列表。用 `station.py panel PANEL_ID` 读取原图路径、尺寸、摘要和当前进度。同名图片按 ID 区分。先确认图像方向、透明区域与实际内容。
 
 ## 识别与生成
 
