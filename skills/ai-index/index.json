@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "rules": {
+    "repository": "skills/ai-index/cache/README.md",
+    "structure": "skills/ai-index/structure.md",
+    "verification": "skills/ai-index/verification.md"
+  },
+  "modules": [
+    {
+      "id": "library",
+      "summary": "Persistent collections, original images, review and promotion.",
+      "document": "skills/ai-index/cache/README.md",
+      "sources": ["artstation/library.py", "artstation/__init__.py"],
+      "code_targets": [
+        {"id":"add","file":"artstation/library.py","symbol":"Library.add","anchor":"def add(self, style, data, filename, *, job=None, replace=None):","summary":"Verify bytes and bind them to a reference or job."},
+        {"id":"update","file":"artstation/library.py","symbol":"Library.update","anchor":"def update(self, style, revision, *, name=None, notes=None, comment=\"\", enable=(), disable=()):","summary":"Apply review changes against the displayed revision."}
+      ]
+    },
+    {
+      "id": "generation",
+      "summary": "Prepare an agent job or render through a local engine.",
+      "document": "skills/ai-index/structure.md",
+      "sources": ["artstation/generation.py", "skills/artstation"],
+      "dependencies": [{"module":"library","reason":"Freeze the active reference set and verify result bytes."}],
+      "code_targets": [
+        {"id":"prepare","file":"artstation/generation.py","symbol":"prepare","anchor":"def prepare(library, style, prompt, engine=\"agent\", edit=None):","summary":"Bind one request to the style revision and ordered reference hashes."},
+        {"id":"render","file":"artstation/generation.py","symbol":"run","anchor":"def run(library, job):","summary":"Resolve a local job and record the outcome."}
+      ]
+    },
+    {
+      "id": "split",
+      "summary": "Preview and export editable source-canvas layers.",
+      "document": "skills/ai-index/structure.md",
+      "sources": ["artstation/splitting.py", "web/split.js", "skills/ui-split"],
+      "dependencies": [{"module":"library","reason":"Resolve immutable source bytes and persist the export link."}],
+      "code_targets": [
+        {"id":"split","file":"artstation/splitting.py","symbol":"split","anchor":"def split(library, image_id, spec, *, preview=False):","summary":"Plan source regions or produce a verified archive."},
+        {"id":"canvas","file":"web/split.js","symbol":"openSplit","anchor":"export function openSplit(item, {api, popup, guard, icon, esc, refresh}) {","summary":"Translate preview coordinates and send the reviewed plan."}
+      ]
+    },
+    {
+      "id": "interface",
+      "summary": "Gallery, loopback API and command line.",
+      "document": "skills/ai-index/structure.md",
+      "sources": ["web/app.js", "web/app.css", "web/index.html", "web/mark.svg", "station.py", "artstation/server.py"],
+      "dependencies": [{"module":"library","reason":"Read collections and update references."},{"module":"generation","reason":"Submit jobs."},{"module":"split","reason":"Preview and export regions."}],
+      "code_targets": [
+        {"id":"route","file":"artstation/server.py","symbol":"Handler.dispatch","anchor":"def dispatch(self):","summary":"Validate local requests and route images by ID."},
+        {"id":"main","file":"station.py","symbol":"main","anchor":"def main(args):","summary":"Select storage and run the requested operation."},
+        {"id":"gallery","file":"web/app.js","symbol":"render","anchor":"function render() {","summary":"Display references and results for the active style."}
+      ]
+    },
+    {
+      "id":"verification",
+      "summary":"Runtime tests, setup and portable guidance.",
+      "document":"skills/ai-index/verification.md",
+      "sources":["skills/testing-skill", "skills/ai-index", "README.md", "AGENTS.md", "LICENSE", "requirements.txt", ".gitignore"],
+      "dependencies":[{"module":"interface","reason":"Verify the same routes used by the gallery."}],
+      "code_targets":[{"id":"roundtrip","file":"skills/testing-skill/tests/test_station.py","symbol":"StationTests.test_source_canvas_roundtrip","anchor":"def test_source_canvas_roundtrip(self):","summary":"Compare reopened layers and reconstructed pixels with the exact source."}]
+    }
+  ]
+}
