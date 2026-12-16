@@ -300,12 +300,14 @@ class Library:
                     if active:
                         self.read(item)
                     db.execute("UPDATE images SET active=? WHERE id=?", (active, image_id))
-            db.execute("UPDATE styles SET name=?,notes=?,revision=revision+1 WHERE id=?",
-                       (current["name"] if name is None else album_name(name),
-                        current["notes"] if notes is None else clean(notes, 2000), style))
             if clean(comment, 2000):
                 db.execute("INSERT INTO reviews VALUES(?,?,?,?)", (style, revision, comment.strip(), int(time.time())))
-        return {"id": style, "revision": revision + 1}
+            if name is not None or notes is not None or enable or disable:
+                db.execute("UPDATE styles SET name=?,notes=?,revision=revision+1 WHERE id=?",
+                           (current["name"] if name is None else album_name(name),
+                            current["notes"] if notes is None else clean(notes, 2000), style))
+                revision += 1
+        return {"id": style, "revision": revision}
 
     def delete(self, style, revision):
         """Retire the collection without breaking existing jobs or UI panel sources."""

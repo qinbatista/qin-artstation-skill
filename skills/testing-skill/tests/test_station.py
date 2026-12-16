@@ -213,6 +213,18 @@ class StationTests(unittest.TestCase):
         self.assertEqual(library.read(ref), fixture())
         self.assertEqual(library.listing()[0]["total"], 1)
 
+    def test_review_alone_does_not_invalidate_a_revision(self):
+        ref = self.lib.add(self.style, fixture(), "original")
+        job = generation.prepare(self.lib, self.style, "Update colors", edit=ref["id"])
+        generation.finish(self.lib, job, fixture("green"), "revised")
+        review = self.lib.update(self.style, 2, comment="Checked the colors")
+        self.assertEqual(review["revision"], 2)
+        reopened = Library(self.root)
+        self.assertEqual(reopened.show(self.style)["reviews"][0]["comment"], "Checked the colors")
+        self.assertTrue(generation.history(reopened, job)["canReplace"])
+        with self.assertRaises(ValueError):
+            reopened.update(self.style, 1, comment="Stale")
+
     def test_frozen_job_and_review_conflict(self):
         ref = self.lib.add(self.style, fixture(), "a")
         job = generation.prepare(self.lib, self.style, "Change the hue", edit=ref["id"])
