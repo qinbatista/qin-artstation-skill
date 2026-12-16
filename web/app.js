@@ -105,7 +105,7 @@ $('#styles').addEventListener('error', ({target}) => {
 }, true)
 new ResizeObserver(revealAlbum).observe($('#styles'))
 
-// The album bar has one preference. Each album remembers its own image sections.
+// Remember the album bar and references only. History opens on demand.
 const folds = document.querySelectorAll('.fold')
 function setExpanded(button, expanded) {
   const target = button.getAttribute('aria-controls')
@@ -140,11 +140,23 @@ function card(item) {
     <img alt="${esc(item.name)}" src="/api/thumb/${item.id}" loading="lazy">${disabled}</button>
     <button data-split="${item.id}" class="square" title="拆图" aria-label="拆图 ${esc(item.name)}">${icon('split')}</button></div>`
 }
+const records = $('#records')
+function renderHistory() {
+  const results = $('#results')
+  if (!records.open || !style) {
+    results.replaceChildren()
+    return
+  }
+  const outputs = style.images.filter(i => i.kind === 'generated').reverse()
+  results.className = 'grid results ' + galleryShape(outputs)
+  results.innerHTML = outputs.map(card).join('')
+}
+records.ontoggle = renderHistory
+
 function render() {
   const refs = style.images.filter(i => i.kind === 'reference')
   const enabled = refs.filter(i => i.active)
   const selected = showDisabled ? refs : enabled
-  const outputs = style.images.filter(i => i.kind === 'generated').reverse()
   $('#styleName').textContent = style.name
   $('#copyStyle span').textContent = 'ID ' + style.id
   $('#history').hidden = !style.reviews.length
@@ -154,9 +166,8 @@ function render() {
   $('#refs').className = 'grid sources ' + galleryShape(selected)
   $('#refs').innerHTML = selected.length ? selected.map(card).join('') :
     `<button class="dropbox" title="PNG、JPG、WebP · 最大 32 MB">${icon('plus')}添加参考图</button>`
-  $('#records').hidden = !outputs.length
-  $('#results').className = 'grid results ' + galleryShape(outputs)
-  $('#results').innerHTML = outputs.map(card).join('')
+  records.hidden = !style.images.some(i => i.kind === 'generated')
+  if (records.open) renderHistory()
 }
 async function refresh(force=false) {
   const ticket = ++serial
@@ -168,8 +179,10 @@ async function refresh(force=false) {
   const changed = JSON.stringify(settings) !== JSON.stringify(data)
   settings = data
   $('#welcome').hidden = !!id
+  $('#albumBar').hidden = !id
   $('#workspace').hidden = !id
   $('#styleTools').hidden = !id
+  if (id !== style?.id) records.open = false
   if (!id) {
     style = null
     return

@@ -11,6 +11,13 @@
 <body class="library">
 <header class="toolbar">
   <a href="/" class="brand" aria-label="Qin Artstation"><img src="/mark.svg" width="33" height="33" alt=""><span>Qin Artstation</span></a>
+  <div class="albums" id="albumBar" hidden>
+    <h1><button class="fold" aria-expanded="true" aria-controls="styles"><span data-icon="chevron"></span>图集</button></h1>
+    <nav id="styles" aria-label="画风集合"></nav>
+    <span id="styleName"></span>
+    <button id="create" class="plain square" title="新建图集" aria-label="新建图集"><span data-icon="plus"></span></button>
+    <button id="copyStyle" title="复制画风 ID" aria-label="复制画风 ID"><span></span><span data-icon="copy"></span></button>
+  </div>
   <nav class="destinations" aria-label="工作区"><a href="/" aria-current="page">画风库</a><a href="/panels">UI 拆图</a></nav>
   <div class="actions">
     <small id="offline" role="status" hidden>已断开</small>
@@ -34,13 +41,6 @@
   </section>
 </main>
 <main id="workspace" hidden>
-  <header class="panel albums">
-    <h1><button class="fold" aria-expanded="true" aria-controls="styles"><span data-icon="chevron"></span>图集</button></h1>
-    <nav id="styles" aria-label="画风集合"></nav>
-    <span id="styleName"></span>
-    <button id="copyStyle" title="复制画风 ID" aria-label="复制画风 ID"><span></span><span data-icon="copy"></span></button>
-    <button id="create" class="plain square" title="新建图集" aria-label="新建图集"><span data-icon="plus"></span></button>
-  </header>
   <article id="detail" class="panel" aria-labelledby="styleName">
     <section aria-labelledby="refsTitle">
       <div class="panelHeader">
@@ -49,12 +49,10 @@
       </div>
       <div id="refs"></div>
     </section>
-    <section id="records" aria-labelledby="resultsTitle" hidden>
-      <div class="panelHeader">
-        <h2 id="resultsTitle"><button class="fold" aria-expanded="true" aria-controls="results"><span data-icon="chevron"></span>生成图</button></h2>
-      </div>
+    <details id="records" hidden>
+      <summary title="历史生成记录"><span data-icon="chevron"></span>生成图</summary>
       <div id="results"></div>
-    </section>
+    </details>
   </article>
 </main>
 <dialog id="modal" aria-labelledby="modalTitle"></dialog>

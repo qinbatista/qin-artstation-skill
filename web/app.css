@@ -140,27 +140,33 @@ h2>span{font-size:13px;color:var(--dim);font-weight:450;font-variant-numeric:tab
 #first input{min-height:44px;background:transparent;border:none;font-size:15px}
 
 /* Album bar and one shared image panel */
-#workspace{
-  display:grid;grid-template-columns:minmax(0,1fr);gap:16px;
-  padding:18px clamp(18px,3.6vw,64px) 36px;max-width:1760px;margin:auto;
-}
+#workspace{padding:18px clamp(18px,3.6vw,64px) 36px;max-width:1760px;margin:auto}
 .panel{
   overflow:hidden;border:1px solid #85bcf247;border-radius:14px;
   background:#0c1b30c9;box-shadow:0 5px 16px #020b171a;
 }
-.albums,.panelHeader{display:flex;background:linear-gradient(105deg,#224664e6,#182d49e6)}
-.albums h1{display:flex;flex:none;font-size:20px;letter-spacing:normal;border-right:1px solid var(--line)}
+.toolbar:has(.albums:not([hidden])){
+  height:auto;min-height:var(--bar);background:linear-gradient(105deg,#193c5bf5,#142841f5);
+}
+.toolbar:has(.albums:not([hidden])) .brand span,
+.albums:not([hidden]) ~ .destinations a[aria-current]{display:none}
+.albums:not([hidden]) ~ .destinations{margin-left:0;border-left:1px solid var(--line);padding-left:8px}
+.albums{display:contents}
+.albums h1{display:flex;flex:none;font-size:20px;letter-spacing:normal}
+.panelHeader{display:flex;background:linear-gradient(105deg,#224664e6,#182d49e6)}
 .panelHeader h2{flex:1}
-:is(.albums,.panelHeader) button:is(.square,.fold){background:none;border:0;border-radius:0;min-height:48px}
+.panelHeader button,.albums .fold{background:none;border:0;min-height:48px}
+.panelHeader button{border-radius:0}
 :is(.albums,.panelHeader) button:is(.square,.fold):enabled:hover{background:#69b9ff20}
 :is(.albums,.panelHeader) button:is(.square,.fold):focus-visible{outline-offset:-3px}
-#create,#upload{width:50px;height:auto;color:var(--accent);border-left:1px solid var(--line)}
+#create{color:var(--accent);border-color:var(--line)}
+#upload{width:50px;height:auto;color:var(--accent);border-left:1px solid var(--line)}
 .fold{font:inherit;flex:1;justify-content:flex-start;gap:9px;padding:0 14px}
 .fold [data-icon]{color:var(--accent)}
 .fold[aria-expanded=false] [data-icon]{transform:rotate(-90deg)}
 #create [data-icon],#upload [data-icon],#create svg,#upload svg{width:23px;height:23px}
 #styles{
-  display:flex;flex:1;gap:8px;padding:8px 12px;min-width:0;
+  display:flex;flex:1;gap:8px;padding:9px 0;min-width:0;
   overflow-x:auto;scrollbar-width:thin;overscroll-behavior-x:contain;
 }
 #styles a{flex:none;max-width:300px;justify-content:flex-start;border-color:transparent;background:none;gap:11px;padding:6px 14px 6px 7px;font-size:17px}
@@ -178,9 +184,18 @@ h2>span{font-size:13px;color:var(--dim);font-weight:450;font-variant-numeric:tab
 .albumLabel small{font:14px/1.5 ui-monospace,monospace}
 #styleName{display:none;min-width:0;font-weight:600;overflow-wrap:anywhere;padding:10px 16px}
 #styles[hidden]+#styleName{display:block;align-self:center;flex:1}
-#copyStyle{align-self:center;margin:0 12px 0 auto;font:15px ui-monospace,monospace;color:#badcf7;min-height:36px;padding:6px 10px;border-color:transparent}
+#copyStyle{flex:none;font:15px ui-monospace,monospace;color:#badcf7;min-height:38px;padding:6px 10px;border-color:transparent}
 #copyStyle [data-icon],#copyStyle svg{width:16px;height:16px}
-#detail section+section{border-top:1px solid var(--line)}
+#records{margin:0;border-top:1px solid #8ebce02b;background:#091525bf}
+#records summary{
+  display:flex;align-items:center;gap:9px;min-height:44px;padding:0 14px;
+  color:#afc2d9;font-weight:500;list-style:none;
+}
+#records summary::-webkit-details-marker{display:none}
+#records summary:hover{background:#7bbcff10;color:var(--ink)}
+#records summary:focus-visible{outline-offset:-3px}
+#records:not([open]) [data-icon=chevron]{transform:rotate(-90deg)}
+#records .grid{padding-top:0}
 .grid{display:grid;gap:14px;padding:14px;grid-template-columns:repeat(auto-fill,minmax(min(100%,max(151px,calc((100% - 56px)/5))),1fr))}
 .grid.results.wide{grid-template-columns:repeat(auto-fill,minmax(min(100%,max(238px,calc((100% - 28px)/3))),1fr))}
 .card,.missing,.dropbox{position:relative;min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:13px;background:var(--soft)}
@@ -237,10 +252,10 @@ footer{justify-content:flex-end;flex-wrap:wrap;margin-top:18px}
   .toolbar>.actions button:not(.square){padding-inline:8px}
   .optional{display:none}
   #workspace{padding:16px 20px 36px}
-  .albums{flex-wrap:wrap}
-  .albums h1{flex:1;border:0}
-  #styles,#styles[hidden]+#styleName{order:1;flex:0 0 100%;border-top:1px solid var(--line);background:#0c1b30aa}
-  #styles{padding:8px}
+  .toolbar:has(.albums:not([hidden])){flex-wrap:wrap;gap:0 8px}
+  .albums h1{flex:1}
+  #styles,#styles[hidden]+#styleName{order:1;flex:0 0 100%;border-top:1px solid var(--line)}
+  #styles{padding:8px 0}
   #styles a{flex:none;max-width:245px;padding:6px 9px;gap:8px}
   .grid{gap:12px;padding:12px;grid-template-columns:repeat(auto-fill,minmax(145px,1fr))}
 }
@@ -251,25 +266,34 @@ footer{justify-content:flex-end;flex-wrap:wrap;margin-top:18px}
   .destinations a{font-size:15px}
   h1{font-size:24px}
   .library h2,.albums h1{font-size:18px}
-  #workspace{padding:12px 12px 32px;gap:14px}
+  #workspace{padding:12px 12px 32px}
   :is(.albums,.panelHeader) button:is(.square,.fold){min-height:44px}
-  .fold{padding-inline:10px}
+  .fold,#records summary{padding-inline:10px}
   .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:10px}
   .grid.results.wide{grid-template-columns:1fr}
   .dropbox{min-height:145px}
-  #copyStyle{font-size:14px;padding-inline:0;background:none;margin-right:8px}
+  #copyStyle{font-size:14px;padding-inline:0;background:none}
   .cards{width:120px;height:104px}
   #styles a{width:calc((100% - 8px)/2);padding:5px;gap:7px;font-size:16px}
   #styles a:only-child{width:100%;max-width:none}
   .albumIcon,.albumIcon img{width:44px;height:44px}
-  .albumLabel span{white-space:normal;overflow-wrap:anywhere;text-wrap:balance;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+  .albumLabel span{white-space:normal;word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
   #styles a:has(small){width:max(174px,calc((100% - 8px)/2))}
   footer{gap:6px}
 }
+@media(max-width:500px){
+  #copyStyle{width:var(--control)}
+  #copyStyle span:first-child{display:none}
+  .albums:not([hidden]) ~ .destinations{padding-left:0}
+}
 @media(max-width:400px){
   .toolbar{gap:3px;padding-inline:9px}
+  .toolbar:has(.albums:not([hidden])){column-gap:4px}
   .destinations a{padding-inline:6px}
   .toolbar>.actions button:not(.square) [data-icon]{display:none}
+}
+@media(max-width:360px){
+  .toolbar:has(.albums:not([hidden])) .brand{display:none}
 }
 @media(max-width:345px){
   .destinations a{padding-inline:4px}
