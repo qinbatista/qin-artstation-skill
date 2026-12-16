@@ -1,6 +1,7 @@
 import { esc, icon, notifier } from './common.js'
 
-const markup = `<main id="workspace" hidden>
+const markup = `<div class="library">
+<main id="workspace" hidden>
   <div id="collections" class="panelList"></div>
   <div id="galleryTools" class="addRow" hidden>
     <button id="create" class="addPanel" title="新建画风集合" aria-label="新建画风集合"><span data-icon="plus"></span></button>
@@ -36,7 +37,8 @@ const markup = `<main id="workspace" hidden>
   </article>
 </template>
 <dialog id="modal" aria-labelledby="modalTitle"></dialog>
-<div id="toast" role="status" aria-live="polite" hidden></div>`
+<div id="toast" role="status" aria-live="polite" hidden></div>
+</div>`
 
 export function mountGallery(host, adapter) {
   host.innerHTML = markup
