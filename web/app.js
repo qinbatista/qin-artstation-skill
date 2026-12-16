@@ -156,6 +156,12 @@ function select(id) {
   if (location.hash === '#' + id) return guard(() => refresh(true))()
   location.hash = id
 }
+function revealAlbum() {
+  $('#styles [aria-current]')?.scrollIntoView({block:'nearest', inline:'nearest', container:'nearest'})
+}
+// The album list changes its scroll axis when it moves above the gallery.
+new ResizeObserver(revealAlbum).observe($('#styles'))
+
 function galleryShape(images) {
   if (!images.length) return ''
   if (images.every(i => i.width >= i.height * 1.55)) return 'wide'
@@ -241,9 +247,8 @@ async function refresh(force=false) {
   }
   if (changed || id !== style?.id) {
     $('#styles [aria-current]')?.removeAttribute('aria-current')
-    const active = $('#styles a[href="#' + id + '"]')
-    active.setAttribute('aria-current','true')
-    if (id !== style?.id) active.scrollIntoView({block:'nearest',inline:'nearest'})
+    $('#styles a[href="#' + id + '"]').setAttribute('aria-current','true')
+    revealAlbum()
   }
   if (force || JSON.stringify(style) !== JSON.stringify(current)) {
     style = current
