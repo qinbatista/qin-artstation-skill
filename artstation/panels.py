@@ -1,5 +1,5 @@
 """Full UI sources, ordered component plans and resumable Codex runs."""
-from collections import defaultdict, deque
+from collections import deque
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from hashlib import sha256
 import json
@@ -78,7 +78,9 @@ def source_bytes(library, panel):
 def asset_path(library, part):
     added = "spec" in part.keys() and json.loads(part["spec"]).get("addition")
     root = library.roots["panels" if added else "splits"]
-    path = root / part["panel"] / (part["id"] + ".png")
+    # A placement may share its original's file. Older runs stored a file per placement.
+    art = json.loads(part["art"]) if "art" in part.keys() and part["art"] else {}
+    path = root / part["panel"] / (art.get("assetId", part["id"]) + ".png")
     if path.is_symlink() or not path.resolve().is_relative_to(root):
         raise ValueError("组件路径无效")
     return path
@@ -168,10 +170,13 @@ def validate_plan(plan, width, height):
         reuse = clean(part.get("reuseOf", ""), 80)
         if reuse:
             matches = [p for p in result if p["name"] == reuse]
-            if len(matches) != 1 or role in ("label", "background") or matches[0].get("reuseOf") or any(
-                    matches[0][k] != spec[k] for k in ("role", "w", "h")):
-                raise ValueError("复用组件必须绑定先前唯一且同类型、同尺寸的原件")
-            spec["reuseOf"] = result.index(matches[0]) + 1
+            if len(matches) != 1 or role in ("label", "background") or matches[0].get("reuseOf") or matches[0]["role"] != role:
+                raise ValueError("复用组件必须绑定先前唯一且同类型的原件")
+            owner = matches[0]
+            # Allow proportional scaling and rounding to whole source pixels.
+            if abs(owner["w"] * h - owner["h"] * w) > max(w, h, owner["w"], owner["h"]):
+                raise ValueError("复用组件需保持原件的宽高比")
+            spec["reuseOf"] = result.index(owner) + 1
         if role == "label":
             color = part.get("color", "")
             spec["color"] = color if isinstance(color, str) and re.fullmatch(r"#[a-fA-F0-9]{6}", color) else "#ffffff"
@@ -203,15 +208,19 @@ def art_info(data, part, source):
     box = alpha.point(lambda a: 255 if a > 8 else 0).getbbox() or alpha.getbbox()
     if not box or (part["role"] != "background" and alpha.getextrema()[0] != 0):
         raise ValueError("该组件为空或缺少透明背景，请检查生成结果")
-    left, top, right, bottom = box
+    return placement(part, dict(sha=sha256(data).hexdigest(), native=list(raster.size), alpha=list(box)))
+
+
+def placement(part, art):
+    left, top, right, bottom = art["alpha"]
     # Map the painted bounds exactly. Transparent margins remain in the image
     # and extend beyond the design rectangle at the same scale on each axis.
     sx, sy = part["w"] / (right - left), part["h"] / (bottom - top)
     x, y = part["x"] - round(left * sx), part["y"] - round(top * sy)
-    w, h = max(1, round(raster.width * sx)), max(1, round(raster.height * sy))
+    w, h = max(1, round(art["native"][0] * sx)), max(1, round(art["native"][1] * sy))
     if w * h > 36_000_000 or max(w, h) > 30000:
         raise ValueError("生成图的透明边距过大，请检查原件")
-    return dict(sha=sha256(data).hexdigest(), native=list(raster.size), alpha=list(box), frame=dict(x=x, y=y, w=w, h=h))
+    return dict(sha=art["sha"], native=art["native"], alpha=art["alpha"], frame=dict(x=x, y=y, w=w, h=h))
 
 
 def claim(library, key, resume=False):
@@ -242,12 +251,21 @@ def pause(library, key):
     return {"id": key}
 
 
-def save_art(library, panel, part, data, token):
-    info = art_info(data, part, panel)
+def original_placement(part, info):
     if part.get("offset"):
         dx, dy = part["offset"]
         info["frame"]["x"] -= dx
         info["frame"]["y"] -= dy
+    return json.dumps(info)
+
+
+def save_art(library, panel, part, data, token):
+    info = art_info(data, part, panel)
+    records = [(original_placement(part, info), part["id"], panel["id"])]
+    for copy in panel["parts"]:
+        if copy.get("reuseOf") == part["order"] + 1 and "sha" not in copy:
+            item = dict(placement(copy, info), assetId=part["id"])
+            records.append((original_placement(copy, item), copy["id"], panel["id"]))
     path = asset_path(library, {"panel": panel["id"], "id": part["id"]})
     path.parent.mkdir(parents=True, exist_ok=True)
     with library.connect(True) as db:
@@ -260,7 +278,7 @@ def save_art(library, panel, part, data, token):
                 stream.write(data)
         if path.read_bytes() != data:
             raise ValueError("组件写入校验失败")
-        db.execute("UPDATE ui_parts SET art=? WHERE id=? AND panel=? AND art IS NULL", (json.dumps(info), part["id"], panel["id"]))
+        db.executemany("UPDATE ui_parts SET art=? WHERE id=? AND panel=? AND art IS NULL", records)
 
 
 def should_pause(library, key, token):
@@ -271,20 +289,17 @@ def should_pause(library, key, token):
 def generate_parts(library, panel, data, token, renderer, workers):
     # Keep writes on the coordinator. Placement order is fixed by the saved plan.
     originals = deque()
-    copies = defaultdict(list)
+    missing = set()
     for part in panel["parts"]:
         if part["role"] == "label" or "sha" in part:
             continue
         if "reuseOf" in part:
-            source = panel["parts"][part["reuseOf"] - 1]
-            copies[source["id"]].append(part)
+            missing.add(part["reuseOf"])
         else:
             originals.append(part)
     for part in panel["parts"]:
-        if "sha" in part and part["id"] in copies:
-            asset = asset_bytes(library, part["id"])
-            for instance in copies[part["id"]]:
-                save_art(library, panel, instance, asset, token)
+        if "sha" in part and part["order"] + 1 in missing:
+            save_art(library, panel, part, asset_bytes(library, part["id"]), token)
 
     pending = {}
     failure = None
@@ -306,8 +321,6 @@ def generate_parts(library, panel, data, token, renderer, workers):
                 try:
                     asset = future.result()
                     save_art(library, panel, part, asset, token)
-                    for instance in copies[part["id"]]:
-                        save_art(library, panel, instance, asset, token)
                 except Exception as error:
                     # Stop dispatch but finish recording any other paid requests in flight.
                     failure = failure or error

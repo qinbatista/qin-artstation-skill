@@ -51,7 +51,7 @@ def layout(panel):
         if role == "label":
             styles.append(f"  color: {part['color']}; -unity-text-align: middle-center; font-size: {part['fontSize']}px;")
         else:
-            styles.append(f'  background-image: url("Images/{part["id"]}.png"); -unity-background-scale-mode: stretch-to-fill;')
+            styles.append(f'  background-image: url("Images/{part["sha"]}.png"); -unity-background-scale-mode: stretch-to-fill;')
         styles.append("}")
     ET.indent(tree)
     return ET.tostring(tree, encoding="utf-8"), "\n".join(styles)
@@ -181,8 +181,9 @@ def resources(library, key):
         record = {k: value for k, value in part.items() if k not in ("available", "filename")}
         record["element"] = "part-" + part["id"]
         if part["role"] != "label":
-            record["file"] = "Images/" + part["id"] + ".png"
-            files[record["file"]] = panels.asset_bytes(library, part["id"])
+            record["file"] = "Images/" + part["sha"] + ".png"
+            if record["file"] not in files:
+                files[record["file"]] = panels.asset_bytes(library, part["id"])
         manifest["parts"].append(record)
     files["manifest.json"] = json.dumps(manifest, ensure_ascii=False, indent=2).encode()
     from .exchange import snapshot

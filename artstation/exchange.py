@@ -11,7 +11,7 @@ def rect(item):
     return dict(x=item["x"], y=item["y"], width=item["w"], height=item["h"])
 
 
-def composition(panel, prefix="Images", shared=False):
+def composition(panel, prefix="Images"):
     """Project image instances and live text separately. All coordinates are absolute canvas pixels."""
     parts = {part["id"]: part for part in panel["parts"]}
     canvas = dict(width=panel["width"], height=panel["height"])
@@ -37,8 +37,7 @@ def composition(panel, prefix="Images", shared=False):
                 if part["role"] == "background" and part["visible"] and not base:
                     base = node["id"]
                 if part.get("available"):
-                    address = part["sha"] if shared else part["id"]
-                    node.update(sha256=part["sha"], url=f"{prefix}/{address}.png",
+                    node.update(sha256=part["sha"], url=f"{prefix}/{part['sha']}.png",
                                 fileName=part["filename"], sourceWidth=part["native"][0],
                                 sourceHeight=part["native"][1], sourceAlphaBounds=part["alpha"] or [])
                     if part.get("addition"):
@@ -98,7 +97,7 @@ def collection(library, ids):
                 suffix = ".psb" if panel["ext"] == "psb" else ".psd"
                 filename = f"{index:03}-{key}{suffix}"
                 baseline = ps.inventory(raw, panel["sha"], key)
-                layout = composition(panel, "materials", shared=True)
+                layout = composition(panel, "materials")
                 part_map = {part["id"]: part for part in panel["parts"]}
                 instances = []
                 for row in layout["components"]:

@@ -309,6 +309,29 @@ class PanelTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "图层"):
             panels.validate_plan([button, *groups], 65, 49)
 
+    def test_scaled_instances_share_one_texture_through_export(self):
+        button = self.renderer.analyze(self.data, None)[1]
+        repeat = dict(button, name="小按钮", reuseOf=button["name"], x=3, w=17, h=10)
+        with self.assertRaisesRegex(ValueError, "宽高比"):
+            panels.validate_plan([button, dict(repeat, w=35)], 65, 49)
+        plan = dict(sourceSha256=panels.get(self.lib, self.key)["sha"], parts=[button, repeat])
+        self.renderer.calls.clear()
+        panels.process(self.lib, self.key, panels.claim(self.lib, self.key), self.renderer, plan=plan)
+        self.assertEqual(len(self.renderer.calls), 1)
+        first, second = panels.get(self.lib, self.key, paths=True)["parts"]
+        self.assertEqual(first["path"], second["path"])
+        self.assertNotEqual(first["frame"]["w"], second["frame"]["w"])
+        self.assertEqual(panels.asset_bytes(self.lib, second["id"]), self.renderer.assets[0])
+        manifest, files = toolkit.resources(self.lib, self.key)
+        paths = [path for path in files if path.startswith("Images/")]
+        self.assertEqual(len(paths), 1)
+        self.assertEqual([p["file"] for p in manifest["parts"]], paths * 2)
+        self.assertEqual(files["Panel.uss"].count(paths[0].encode()), 2)
+        nodes = json.loads(files["layout.json"])["components"]
+        self.assertEqual([n["url"] for n in nodes], paths * 2)
+        self.assertEqual(nodes[1]["reuseOf"], nodes[0]["id"])
+        self.assertEqual(len(PSDImage.open(BytesIO(files["Panel.psd"]))), 3)
+
     def test_cli_checks_plan_before_claiming_or_requesting_generation(self):
         plan = self.root / "plan.json"
         args = station.parser().parse_args(["--cache", str(self.root), "panel-run", self.key, "--plan", str(plan)])
