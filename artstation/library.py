@@ -88,6 +88,7 @@ class Library:
     def __init__(self, cache=None, config=None):
         config = config or {}
         self.cache = (ROOT / Path(cache or config.get("cache", "Cache")).expanduser()).resolve()
+        self.cache_override = str(self.cache) if cache is not None else None
         self.roots = {}
         for key, default in (("reference", "remote-styles"), ("generated", "temp-generated"), ("splits", "temp-splits"), ("panels", "remote-panels")):
             path = Path(config[key]).expanduser() if key in config and cache is None else self.cache / default

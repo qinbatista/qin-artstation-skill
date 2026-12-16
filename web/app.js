@@ -71,8 +71,11 @@ function handoff(text, title) {
     <footer><button id="copy" class="primary">${icon('copy')}复制指令</button></footer>`)
   $('#copy').onclick = guard(() => copy(text))
 }
+function libraryHint() {
+  return settings.cacheOverride ? `本次使用独立资料库，所有 station.py 命令请在子命令前加 --cache，路径为 ${JSON.stringify(settings.cacheOverride)}。` : ''
+}
 function task(job) {
-  handoff(`请按 skills/artstation/SKILL.md 执行生图任务 ${job}，核对任务中的画风和参考图。只使用我已授权的生成方式，完成后把原图登记回这个任务。`, '交给 Codex 生图')
+  handoff(`请按 skills/artstation/SKILL.md 执行生图任务 ${job}。${libraryHint()}请按任务快照的顺序使用本次选中的参考图。只使用我已授权的生成方式，完成后把原图登记回这个任务。`, '交给 Codex 生图')
 }
 
 function editor(current) {
@@ -154,11 +157,17 @@ function select(id) {
   if (location.hash === '#' + id) return guard(() => refresh(true))()
   location.hash = id
 }
+function galleryShape(images) {
+  if (!images.length) return ''
+  if (images.every(i => i.width >= i.height * 1.55)) return 'wide'
+  if (images.every(i => i.width < i.height * .81)) return 'tall'
+  return ''
+}
 function card(item) {
   const disabled = !item.active ? '<small class="badge">已停用</small>' : ''
   if (!item.available) return `<div class="missing">文件已清理<small>${esc(item.name)}</small></div>`
   return `<div class="card">
-    <button class="thumb" data-view="${item.id}" aria-label="预览 ${esc(item.name)}">
+    <button class="thumb" style="--ratio:${item.width}/${item.height}" data-view="${item.id}" aria-label="预览 ${esc(item.name)}">
     <img alt="${esc(item.name)}" src="/api/thumb/${item.id}" loading="lazy">${disabled}</button>
     <div class="line info"><span title="${esc(item.name)}">${esc(item.name)}</span><button data-split="${item.id}" class="plain">${icon('split')}拆图</button></div></div>`
 }
@@ -179,7 +188,7 @@ function render() {
   const gallery = jobs.map(j => {
     if (!j.result) return jobCard(j)
     const image = outputs.get(j.result)
-    return card({...image, name:j.prompt})
+    return card(image)
   }).join('')
   const previous = style.reviews[0]
   $('#detail').innerHTML = `
@@ -193,12 +202,12 @@ function render() {
     <section><div class="line"><h2>参考图 <span>${enabled.length}</span></h2>
       <div class="actions">${refs.length > enabled.length ? '<button class="plain" data-action="toggle">' + (showDisabled ? '隐藏停用' : '查看停用') + '</button>' : ''}
       <button data-action="upload">${icon('upload')}添加图片</button></div></div>
-      <div class="grid">${selected.map(card).join('')}
+      <div class="grid sources ${galleryShape(selected)}">${selected.map(card).join('')}
       ${selected.length ? '' : `<button data-action="upload" class="dropbox full">${icon('plus')}
        拖入、粘贴或点击添加参考图<small>PNG、JPG、WebP · 单张最多 32 MB</small></button>`}</div></section>
     <section><div class="line"><h2>生成图集 <span>${outputs.size}</span></h2>
       <button class="primary" data-action="generate">${icon('spark')}生成新图</button></div>
-      ${gallery ? '<div class="grid">' + gallery + '</div>' : '<div class="quiet">' + icon('image') + '这组画风生成的图片会出现在这里</div>'}</section>`
+      ${gallery ? `<div class="grid results ${galleryShape([...outputs.values()])}">` + gallery + '</div>' : '<div class="quiet">' + icon('image') + '这组画风生成的图片会出现在这里</div>'}</section>`
 }
 async function refresh(force=false) {
   const ticket = ++serial
@@ -319,7 +328,7 @@ $('#detail').onclick = guard(async event => {
     case 'id': return copy(style.id)
     case 'generate': return generator()
     case 'toggle': showDisabled = !showDisabled; return render()
-    case 'review': return handoff(`请按 skills/artstation/SKILL.md 审查画风集合 ${style.id}。查看实际参考图和生成图，给出具体差异和改进建议，记录审查意见。修改画风或替换参考图前先让我确认。`, 'AI 审查画风')
+    case 'review': return handoff(`请按 skills/artstation/SKILL.md 审查画风集合 ${style.id}。${libraryHint()}查看实际参考图和生成图，给出具体差异和改进建议，记录审查意见。修改画风或替换参考图前先让我确认。`, 'AI 审查画风')
   }
 })
 $('#create').onclick = () => editor()

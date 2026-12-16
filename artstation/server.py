@@ -126,7 +126,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_bytes(toolkit.bundle(library, key), "application/zip", filename=f"UI-{key}.zip")
             case "styles":
                 paths = {k: str(v) for k, v in library.roots.items()}
-                return self.json(dict(styles=library.listing(), local=bool(library.sd_port), paths=paths, agentLimit=generation.AGENT_LIMIT))
+                return self.json(dict(styles=library.listing(), local=bool(library.sd_port), paths=paths, agentLimit=generation.AGENT_LIMIT, cacheOverride=library.cache_override))
             case "style":
                 return self.json(library.show(key))
             case "file" | "thumb":

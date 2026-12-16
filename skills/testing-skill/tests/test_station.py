@@ -232,6 +232,10 @@ class StationTests(unittest.TestCase):
         with running(Server(self.lib, 0)) as port:
             http = HTTPConnection("127.0.0.1", port, timeout=3)
             self.addCleanup(http.close)
+            http.request("GET", "/api/styles")
+            config = json.load(http.getresponse())
+            self.assertEqual(config["cacheOverride"], str(self.lib.cache))
+            self.assertEqual(config["agentLimit"], 5)
             http.request("POST", "/api/create", b"{}", {"X-Studio":"1", "Origin":"https://example.invalid"})
             self.assertEqual(http.getresponse().status, 403)
             http.request("GET", "/api/styles", headers={"Host":"example.invalid"})
