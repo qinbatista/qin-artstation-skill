@@ -348,7 +348,9 @@ export function mountGallery(host, adapter) {
     }
     try { setExpanded(sessionStorage.getItem(key) !== 'closed') }
     catch { setExpanded(true) }
-    fold.onclick = () => setExpanded(body.hidden)
+    find('.panelHeader').onclick = event => {
+      if (event.target === event.currentTarget || fold.contains(event.target)) setExpanded(body.hidden)
+    }
 
     function renderSources() {
       const selected = style.references.filter(i => i.active)
