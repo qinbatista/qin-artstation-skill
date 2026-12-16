@@ -138,16 +138,19 @@ main{width:min(92.8%,1632px);margin:auto;padding-bottom:36px}
   background:#0c1b30d9;box-shadow:0 5px 16px #020b171a;scroll-margin:12px;
 }
 .panel.dragging{outline:2px dashed var(--mint);outline-offset:3px}
-.panelHeader{display:grid;grid-template-columns:minmax(0,1fr) auto auto;background:var(--panel-header)}
+.panelHeader{display:grid;grid-template-columns:minmax(0,1fr) auto auto;background:var(--panel-header);cursor:pointer}
 .panelHeader h2{min-width:0}
-.panelHeader button:is(.fold,.copyStyle,.options){background:none;border:0;min-height:50px;border-radius:0}
+.panelHeader button:is(.fold,.copyStyle,.options){background:none;border:0;border-radius:0;-webkit-tap-highlight-color:transparent}
+.panelHeader button:is(.fold,.options){min-height:50px}
 .panelHeader .fold{width:100%;align-self:stretch}
 .panelHeader .options{width:46px;height:auto}
-.panelHeader button:focus-visible{outline-offset:-3px}
-.panelHeader .copyStyle{padding:0}
-.panelHeader :is(.copyStyle,.options):enabled:hover{color:var(--accent)}
+.panelHeader .options:focus-visible{outline-offset:-3px}
+.panelHeader .copyStyle{align-self:center;min-height:0;padding:0}
+.panelHeader .fold:focus-visible{outline:none}
+.panelHeader .fold:focus-visible .name{outline:2px solid var(--accent);outline-offset:2px}
 .fold{font:inherit;min-width:0;justify-content:flex-start;gap:9px;padding:6px 14px}
-.panelHeader .name{overflow:hidden;text-overflow:ellipsis}
+.panelHeader .name{overflow:hidden;text-overflow:ellipsis;transition:color .14s}
+.panelHeader :is(.name,.copyStyle):active{color:var(--accent);transition:none}
 .records{margin:0;border-top:1px solid #8ebce02b;background:var(--panel-footer)}
 .records summary{
   display:flex;align-items:center;gap:9px;min-height:44px;padding:0 14px;
@@ -328,7 +331,7 @@ footer{justify-content:flex-end;flex-wrap:wrap;margin-top:18px}
   .library :is(h2,.copyStyle){font-size:18px}
   .panelList{gap:12px}
   .addPanel{margin-top:12px}
-  .panelHeader button:is(.fold,.copyStyle,.options){min-height:42px}
+  .panelHeader button:is(.fold,.options){min-height:42px}
   .panelHeader .options{width:42px}
   .fold,.records summary{padding-inline:10px}
   .strip,.referenceRow{--space:10px}
