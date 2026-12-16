@@ -1,45 +1,9 @@
 .screen{--side:clamp(280px,30%,390px)}
-.screenTitle{
-  cursor:pointer;
-  display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;
-  gap:6px;min-height:52px;padding:0 8px;background:var(--panel-header);container-type:inline-size;
+.psd{
+  align-self:center;min-height:32px;margin:0 10px 0 16px;padding:4px 9px;
+  gap:6px;font-size:14px;font-weight:600;line-height:1;
 }
-.screenTitle h2{min-width:0}
-.screenTitle>.square{justify-self:end}
-.screenTitle .fold{gap:8px;padding:6px;border:0;background:none}
-.screenTitle .fold:enabled:hover{color:var(--accent)}
-.screenTitle .fold .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.screenTitle .fold [data-icon]{color:var(--accent)}
-.screenTitle .fold[aria-expanded=false] [data-icon]{transform:rotate(-90deg)}
-.screenId{
-  display:inline-grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:9px;
-  min-height:34px;padding:4px 10px;border-radius:9px;border:1px solid #9dcfff42;
-  background:#0b203978;color:var(--ink);
-}
-.screenId:enabled:hover{background:#29557d;border-color:#87c7fbad}
-.idKind{font-size:13px;font-weight:600;color:#b3d9ff}
-.idValue{font:600 16px/1.4 ui-monospace,monospace}
-.screenId svg{width:17px;height:17px;justify-self:center;color:var(--accent)}
-.idSymbol{display:none}
-@container (max-width:560px){
-  .screenTitle .fold{gap:4px;padding-inline:0;font-size:17px}
-  .screenTitle .fold :is([data-icon],svg){width:16px;height:16px}
-  .screenId{gap:6px;padding-inline:7px}
-  .idKind span{display:none}
-  .idValue{font-size:14px}
-}
-@container (max-width:355px){
-  .screenTitle .fold{font-size:16px;gap:3px}
-  .screenId{gap:5px;padding-inline:6px}
-  .idKind{font-size:12px}
-  .idValue{font-size:13px}
-}
-@container (max-width:315px){
-  .idKind{display:none}
-  .idSymbol{display:flex}
-  .screenId{gap:4px;padding-inline:4px}
-  .screenId svg,.screenTitle .fold :is([data-icon],svg){width:14px;height:14px}
-}
+.library .psd :is([data-icon],svg){width:17px;height:17px}
 .psd,.compare{color:#d9edff;border-color:#88ccfa55;background:#2d679955}
 .psd:enabled:hover,.compare:enabled:hover{background:#2a69a3;border-color:var(--accent)}
 .sourceError{color:var(--danger)}
@@ -48,6 +12,7 @@
 
 /* Both columns share one row. The canvas and the component list scroll separately. */
 .screenBody{display:grid;grid-template-columns:minmax(0,1fr) var(--side);height:clamp(424px,calc(100dvh - var(--bar) - 160px),760px);grid-template-rows:minmax(0,1fr)}
+.screenBody:has(>.inspector[hidden]){grid-template-columns:minmax(0,1fr)}
 .board,.inspector{min-width:0;min-height:0;overflow:hidden}
 .board{display:grid;grid-template-rows:minmax(0,1fr) auto}
 .bar,.mix,.row,.inspector{display:flex;align-items:center}
@@ -95,11 +60,10 @@
 }
 .inspector{align-items:stretch;flex-direction:column;border-left:1px solid var(--line)}
 .runbox{padding:14px 16px;border-bottom:1px solid var(--line);max-height:40%;overflow:auto}
-.run,.handoff{width:100%;font-weight:550;padding:10px}
+.pause,.handoff{width:100%;font-weight:550;padding:10px}
 .layerActions{display:flex;border-top:1px solid var(--line);align-items:center}
 .handoff{border-radius:0;font-size:14px;min-width:0}
 .layerActions .addLayer{flex:none;margin-right:4px}
-.run svg{color:#c5eaff}
 .message:not(:empty){margin-top:8px}
 progress{display:block;width:100%;height:6px;accent-color:var(--accent);margin:10px 0 0}
 .items{flex:1;overflow:auto;min-height:62px}
@@ -149,7 +113,8 @@ progress{display:block;width:100%;height:6px;accent-color:var(--accent);margin:1
   .library .message,.mix{font-size:13px}
 }
 @media(max-width:625px){
-  .screenTitle{min-height:48px;padding:0 5px;gap:4px}
+  .screenTitle .fold{padding-right:6px}
+  .psd{margin:0 6px 0 9px;gap:4px;padding-inline:6px;font-size:13px}
 }
 @media(max-width:570px){
   .screen{--side:42%}
@@ -158,8 +123,8 @@ progress{display:block;width:100%;height:6px;accent-color:var(--accent);margin:1
   .mix{gap:5px}
   .compare{width:30px;min-height:32px;height:32px}
   .runbox{padding:8px 5px}
-  .run,.handoff{font-size:14px;padding:6px 3px;white-space:normal}
-  .run [data-icon],.handoff [data-icon]{display:none}
+  .pause,.handoff{font-size:14px;padding:6px 3px;white-space:normal}
+  .handoff [data-icon]{display:none}
   .row{padding:2px 0;gap:0}
   .items .row,.folderRow{padding-left:min(13%,calc(var(--depth,0)*5px))}
   .folderRow{font-size:14px;padding-right:4px;gap:3px}

@@ -16,7 +16,7 @@ const markup = `<div class="library">
   <article class="panel">
     <div class="panelHeader">
       <h2><button class="fold" aria-expanded="true"><span class="name"></span></button></h2>
-      <button class="copyStyle"></button>
+      <button class="copyId copyStyle" data-label="Style ID"></button>
       <button class="options plain square" aria-label="集合操作" title="集合操作"><span data-icon="more"></span></button>
       <div class="menu" popover>
         <button class="rename"><span data-icon="edit"></span>重命名</button>
