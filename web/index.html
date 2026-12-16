@@ -36,8 +36,8 @@
 </main>
 <main id="workspace" hidden>
   <aside>
-    <div class="albums">
-      <div class="line">
+    <div class="panel albums">
+      <div class="panelHeader">
         <h2><button class="fold" aria-expanded="true" aria-controls="styles" aria-label="图集"><span data-icon="chevron"></span><span>图集</span></button></h2>
         <button id="create" class="plain square" title="新建画风" aria-label="新建画风"><span data-icon="plus"></span></button>
       </div>
@@ -49,15 +49,17 @@
       <h1 id="styleName"></h1>
       <button id="copyStyle" title="复制画风 ID" aria-label="复制画风 ID"><span></span><span data-icon="copy"></span></button>
     </div>
-    <section aria-labelledby="refsTitle">
-      <div class="line">
+    <section class="panel" aria-labelledby="refsTitle">
+      <div class="panelHeader">
         <h2 id="refsTitle"><button class="fold" aria-expanded="true" aria-controls="refs"><span data-icon="chevron"></span>参考图</button></h2>
         <button id="upload" class="plain square" title="添加参考图" aria-label="添加参考图"><span data-icon="plus"></span></button>
       </div>
       <div id="refs"></div>
     </section>
-    <section id="records" aria-labelledby="resultsTitle" hidden>
-      <h2 id="resultsTitle"><button class="fold" aria-expanded="true" aria-controls="results"><span data-icon="chevron"></span>生成记录</button></h2>
+    <section class="panel" id="records" aria-labelledby="resultsTitle" hidden>
+      <div class="panelHeader">
+        <h2 id="resultsTitle"><button class="fold" aria-expanded="true" aria-controls="results"><span data-icon="chevron"></span>生成记录</button></h2>
+      </div>
       <div id="results"></div>
     </section>
   </article>

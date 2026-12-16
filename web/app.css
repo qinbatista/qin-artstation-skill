@@ -56,7 +56,7 @@ body::after {
 }
 @media(prefers-reduced-motion:reduce){body::before,body::after{animation:none}}
 @media(prefers-contrast:more){:root{--glass:#0d1118f5;--deep:#0d1118;--line:#e1efff73;--dim:#dae7f6}}
-.toolbar,aside,dialog {
+.toolbar,dialog {
   background:var(--glass);
   -webkit-backdrop-filter:var(--blur);
   backdrop-filter:var(--blur);
@@ -143,26 +143,32 @@ h2>span{font-size:13px;color:var(--dim);font-weight:450;font-variant-numeric:tab
 
 /* Album navigation and the selected album's two galleries */
 #workspace{
-  display:grid;grid-template-columns:clamp(245px,20vw,310px) minmax(0,1fr);
-  min-height:calc(100dvh - var(--bar));background:#08132466;
+  --gutter:clamp(18px,2vw,36px);
+  display:grid;grid-template-columns:clamp(230px,19vw,300px) minmax(0,1fr);gap:var(--gutter);
+  padding:24px var(--gutter) 40px;max-width:1930px;margin:auto;
 }
-aside{border-right:1px solid var(--line);padding:26px 16px;min-width:0}
-.albums{position:sticky;top:26px;display:flex;flex-direction:column;max-height:max(160px,calc(100dvh - var(--bar) - 52px))}
-aside .line{margin-bottom:12px}
-.fold{font:inherit;min-height:40px;gap:8px;background:none;border:0;padding:0 6px 0 0}
+aside,#detail{min-width:0}
+.panel{
+  overflow:hidden;border:1px solid #85bcf247;border-radius:14px;
+  background:#0c1b30c9;box-shadow:0 5px 16px #020b171a;
+}
+.albums{position:sticky;top:24px;display:flex;flex-direction:column;max-height:max(160px,calc(100dvh - 48px))}
+.panelHeader{display:flex;flex:none;background:linear-gradient(105deg,#224664e6,#182d49e6)}
+.panelHeader h2{flex:1}
+.panelHeader button{background:none;border:0;border-radius:0;min-height:48px}
+.panelHeader button:enabled:hover{background:#69b9ff20}
+.panelHeader button:focus-visible{outline-offset:-3px}
+.panelHeader .square{width:50px;height:auto;color:var(--accent);border-left:1px solid var(--line)}
+.fold{font:inherit;flex:1;justify-content:flex-start;gap:9px;padding:0 14px}
 .fold [data-icon]{color:var(--accent)}
 .fold[aria-expanded=false] [data-icon]{transform:rotate(-90deg)}
-#create,#upload{color:var(--accent)}
 #create [data-icon],#upload [data-icon],#create svg,#upload svg{width:23px;height:23px}
 @media(min-width:821px){
-  #workspace:has(#styles[hidden]){grid-template-columns:64px minmax(0,1fr)}
-  aside:has(#styles[hidden]){padding-inline:0}
-  aside:has(#styles[hidden]) .line{justify-content:center}
-  aside:has(#styles[hidden]) :is(#create,.fold span:last-child){display:none}
-  aside:has(#styles[hidden]) .fold{padding:0;width:42px}
+  #workspace:has(#styles[hidden]){grid-template-columns:100px minmax(0,1fr)}
+  .albums:has(#styles[hidden]) #create{display:none}
 }
 #styles{
-  display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;gap:5px;
+  display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;gap:5px;padding:8px;
   overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;
 }
 #styles a{justify-content:flex-start;border-color:transparent;background:none;gap:11px;padding:9px;font-size:17px}
@@ -173,12 +179,11 @@ aside .line{margin-bottom:12px}
 #styles svg{padding:7px;border:1px solid var(--line);color:var(--dim)}
 #styles span{overflow:hidden;text-overflow:ellipsis}
 #styles span small{display:block;font:14px/1.5 ui-monospace,monospace}
-#detail{max-width:1580px;width:100%;margin:0 auto;padding:28px clamp(24px,3.4vw,62px) 48px}
 .name{flex-wrap:wrap;gap:14px;min-width:0}
 #copyStyle{font:15px ui-monospace,monospace;color:#badcf7;min-height:36px;padding:6px 10px;border-color:transparent}
 #copyStyle [data-icon],#copyStyle svg{width:16px;height:16px}
-#detail section{margin-top:18px}
-.grid{display:grid;gap:14px;margin-top:13px;grid-template-columns:repeat(auto-fill,minmax(min(100%,max(151px,calc((100% - 56px)/5))),1fr))}
+#detail section{margin-top:16px}
+.grid{display:grid;gap:14px;padding:14px;grid-template-columns:repeat(auto-fill,minmax(min(100%,max(151px,calc((100% - 56px)/5))),1fr))}
 .grid.results.wide{grid-template-columns:repeat(auto-fill,minmax(min(100%,max(238px,calc((100% - 28px)/3))),1fr))}
 .card,.missing,.dropbox{position:relative;min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:13px;background:var(--soft)}
 .card{align-self:start}
@@ -233,16 +238,12 @@ footer{justify-content:flex-end;flex-wrap:wrap;margin-top:18px}
   .toolbar>.actions{gap:4px}
   .toolbar>.actions button:not(.square){padding-inline:8px}
   .optional{display:none}
-  #workspace{display:block}
-  aside{border:0;border-bottom:1px solid var(--line);padding:14px 20px}
+  #workspace{grid-template-columns:minmax(0,1fr);gap:18px;padding:16px 20px 36px}
   .albums{position:static;max-height:none}
-  aside .line{margin-bottom:8px;padding:0}
-  aside:has(#styles[hidden]) .line{margin-bottom:0}
   #styles{display:flex}
   #styles a{flex:none;max-width:220px;padding:6px 9px;gap:7px}
   #styles img,#styles svg{width:25px;height:25px}
-  #detail{padding:24px 20px 48px}
-  .grid{gap:12px;grid-template-columns:repeat(auto-fill,minmax(145px,1fr))}
+  .grid{gap:12px;padding:12px;grid-template-columns:repeat(auto-fill,minmax(145px,1fr))}
 }
 @media(max-width:625px){
   :root{--bar:60px}
@@ -252,10 +253,11 @@ footer{justify-content:flex-end;flex-wrap:wrap;margin-top:18px}
   h1{font-size:24px}
   .library h2{font-size:18px}
   .name{gap:8px;max-width:100%}
-  #detail,aside{padding-inline:14px}
-  #detail{padding-top:18px}
-  #detail section{margin-top:16px}
-  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
+  #workspace{padding:12px 12px 32px;gap:14px}
+  #detail section{margin-top:12px}
+  .panelHeader button{min-height:44px}
+  .fold{padding-inline:10px}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:10px}
   .grid.results.wide{grid-template-columns:1fr}
   .dropbox{min-height:145px}
   #copyStyle{font-size:14px;padding-inline:0;background:none}
@@ -267,7 +269,6 @@ footer{justify-content:flex-end;flex-wrap:wrap;margin-top:18px}
 @media(max-width:400px){
   .toolbar{gap:3px;padding-inline:9px}
   .destinations a{padding-inline:6px}
-  #detail .line{gap:4px}
   .toolbar>.actions button:not(.square) [data-icon]{display:none}
 }
 @media(max-width:345px){
