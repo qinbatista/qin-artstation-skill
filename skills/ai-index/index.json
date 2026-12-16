@@ -38,7 +38,7 @@
         {"id":"art","file":"artstation/panels.py","symbol":"art_info","anchor":"def art_info(data, part, source):","summary":"Place native textures from their painted bounds."},
         {"id":"codex","file":"artstation/codex_panel.py","symbol":"Codex.execute","anchor":"def execute(self, data, panel, prompt, planning):","summary":"Isolate a Codex plan or native image run."},
         {"id":"handoff","file":"artstation/toolkit.py","symbol":"resources","anchor":"def resources(library, key):","summary":"Share verified PNGs and UI Toolkit assets across both delivery routes."},
-        {"id":"canvas","file":"web/panels.js","symbol":"drawParts","anchor":"function drawParts() {","summary":"Place layers on the original pixel canvas and update the inspector."},
+        {"id":"canvas","file":"web/panels.js","symbol":"createScreen","anchor":"function createScreen(summary) {","summary":"Bind a collapsible UI image, original-pixel canvas and component list to one panel ID."},
         {"id":"sheet","file":"artstation/splitting.py","symbol":"split","anchor":"def split(library, image_id, spec, *, preview=False):","summary":"Handle non-UI sprite sheets separately."}
       ]
     },

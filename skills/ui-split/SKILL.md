@@ -7,7 +7,7 @@ description: Reconstruct a complete game UI with Codex, inspect independent gene
 
 ## 选择原图
 
-在[项目环境](../../README.md)中使用同一个资料库。打开「UI 拆图」导入完整界面，或打开参考图、生成图并选择「拆图」。命令行用 `station.py panel-add FILE` 导入，用 `station.py panels` 查看列表。按 ID 而非文件名选择。用 `station.py panel PANEL_ID` 读取原图路径、尺寸、摘要和当前进度。先确认图像方向、透明区域与实际内容。
+在[项目环境](../../README.md)中使用同一个资料库。打开「UI 拆图」，用底部的「＋」添加一张或多张完整界面，也可以在参考图、生成图上选择「拆图」。每张图独立成一个面板，点文件名可一起折叠原图与组件。命令行用 `station.py panel-add FILE` 添加，用 `station.py panels` 查看列表。用 `station.py panel PANEL_ID` 读取原图路径、尺寸、摘要和当前进度。同名图片按 ID 区分。先确认图像方向、透明区域与实际内容。
 
 ## 识别与生成
 
@@ -20,7 +20,7 @@ description: Reconstruct a complete game UI with Codex, inspect independent gene
 
 ## 交接到游戏
 
-选择「复制游戏拼接指令」或运行 `station.py panel-handoff PANEL_ID`，获得本机原图及独立交接目录。需要下载时选「导出 Unity 包」，或使用 `station.py panel-export PANEL_ID`。ZIP 另有以原图为画布的分层 PSD，PSD 只预览美术层。
+选择「复制游戏拼接指令」或运行 `station.py panel-handoff PANEL_ID`，获得本机原图及独立交接目录。需要 ZIP 时运行 `station.py panel-export PANEL_ID`。ZIP 另有以原图为画布的分层 PSD，PSD 只预览美术层。
 
 1. 读取 `manifest.json`，校验原图及 PNG 摘要。原点在左上方，单位为原图像素。按 `order` 从后向前绘制，`element` 对应 UXML 节点。
 2. `x/y/w/h` 定义目标可见区域。`native` 为完整 PNG 尺寸，`alpha` 是排除近透明噪点的可见范围。`frame` 定义整张含留白纹理的显示位置，允许越界。用它摆放完整纹理，避免二次扣除边距。

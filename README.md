@@ -20,7 +20,7 @@ On Windows, create the environment with `py -3.12 -m venv .venv` and use `.venv\
 2. Give Codex the style ID and your request in this repository. For example, “用画风 ID `STYLE_ID` 生成一张黄昏花园的场景图，完成后登记到这个图集。” Replace `STYLE_ID` with the copied ID. If the server uses `--cache`, give Codex the same library path.
 3. Click a collection name to fold or unfold the panel. The tab remembers this choice. After the first result arrives, open **生成记录** beneath that collection's references to see its completed images, newest first. Histories open independently and close on reload.
 4. In a panel's **⋯** menu, use **重命名** or edit **画风提示词** to guide future jobs. Both preserve the style ID and past jobs. **AI 审查** prepares a review request for Codex. Ask Codex to revise a reference using its style ID and original filename. Choose **设为参考图** on a result to keep it. For an approved revision, **替换原参考图** retires the old image. Restore it under **查看停用**. The page menu holds storage and help.
-5. Choose **拆图** on an image or open [UI 拆图](http://127.0.0.1:8765/panels) to import a complete UI directly. You can drop or paste a screenshot without creating a collection.
+5. Choose **拆图** on an image or use **＋** at the bottom of [UI 拆图](http://127.0.0.1:8765/panels) to add one or more screenshots. Each image gets its own panel. Click its name to fold the image and its component list together. You can also drop or paste screenshots without creating a collection.
 
 ## Full UI reconstruction
 
@@ -28,7 +28,7 @@ Imports, inspection and export run locally. **Codex 自动拆图** requires a si
 
 - Codex identifies the stack and generates complete components, including inferred hidden regions. Live text becomes editable labels. Review the result in **原图**, **叠加** or **拼合**. Select a layer to compare its placement with its native dimensions. The eye toggles only affect inspection. Inferred art and fonts can differ from the reference.
 - Pause after the current step. If a run fails, check existing output before resuming. Completed images stay registered. The service never silently resubmits a failed generation.
-- **复制游戏拼接指令** prepares a local folder and copies a prompt for an agent in your game project. **导出 Unity 包** downloads a ZIP of the same UI files plus a source-size layered PSD for art inspection. Copy `Panel.uxml`, `Panel.uss` and `Images/` together. `manifest.json` records IDs, paint order, hashes, native sizes and placement. The layout positions each full texture so its visible bounds align with the source, preserving all PNG bytes. Font choice, behavior and screen adaptation belong in the game.
+- **复制游戏拼接指令** prepares a local folder and copies a prompt for an agent in your game project. The CLI command `panel-export PANEL_ID` creates a ZIP of the same UI files plus a source-size layered PSD for art inspection. Copy `Panel.uxml`, `Panel.uss` and `Images/` together. `manifest.json` records IDs, paint order, hashes, native sizes and placement. The layout positions each full texture so its visible bounds align with the source, preserving all PNG bytes. Font choice, behavior and screen adaptation belong in the game.
 - Standalone imports keep the original in the library. A panel opened from the gallery points to the selected image. Keep that image and generated components until you have saved your handoff.
 
 ## Storage and optional configuration

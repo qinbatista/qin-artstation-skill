@@ -4,7 +4,7 @@ import * as splitter from './panels.js'
 const modal = $('#modal')
 const workspace = $('#workspace')
 const splitView = $('#splitter')
-for (const scope of [document, $('#collection').content]) {
+for (const scope of [document, $('#collection').content, $('#screen').content]) {
   scope.querySelectorAll('[data-icon]').forEach(el => { el.innerHTML = icon(el.dataset.icon) })
 }
 const panels = new Map()
@@ -251,7 +251,7 @@ async function refresh() {
     if (!panels.has(style.id)) panels.set(style.id, createPanel(style.id))
     panels.get(style.id).update(style)
   }
-  $('#create').hidden = false
+  $('#galleryTools').hidden = false
   if (first && !workspace.hidden) followLink()
 }
 
@@ -342,13 +342,13 @@ function panelAt(event) {
   if (panels.size === 1) return workspace.querySelector('.panel')
 }
 function clearDrop() {
-  $('#viewport').classList.remove('over')
+  splitView.classList.remove('over')
   $('.panel.dragging')?.classList.remove('dragging')
 }
 window.addEventListener('dragover', event => {
   event.preventDefault()
   if (!event.dataTransfer.types.includes('Files')) return
-  if (!splitView.hidden) return $('#viewport').classList.add('over')
+  if (!splitView.hidden) return splitView.classList.add('over')
   const target = panelAt(event)
   if (target !== $('.panel.dragging')) {
     clearDrop()
@@ -359,7 +359,7 @@ window.addEventListener('dragleave', event => { if (!event.relatedTarget) clearD
 function importFiles(event, files) {
   if (modal.open || !files.length) return
   event.preventDefault()
-  if (!splitView.hidden) return splitter.upload(files[0])
+  if (!splitView.hidden) return splitter.upload(files)
   const target = panelAt(event)
   if (!target) return notify(panels.size ? '请先选中要添加图片的集合' : '请先新建画风集合')
   return upload(target.dataset.style, files)
@@ -376,11 +376,11 @@ const tabs = document.querySelectorAll('.destinations a')
 const offsets = new Map()
 let active, pollTimer, cycle = 0
 
-async function poll() {
+async function poll(revealId) {
   const ticket = ++cycle
   clearTimeout(pollTimer)
   try {
-    if (active === splitView) await splitter.refresh()
+    if (active === splitView) await splitter.refresh(revealId)
     else await refresh()
     $('#offline').hidden = true
   } catch (error) {
@@ -401,8 +401,8 @@ function showWorkspace() {
     modal.close()
     clearDrop()
     $('#toast').hidden = true
-    workspace.hidden = $('#galleryTools').hidden = split
-    splitView.hidden = $('#splitTools').hidden = !split
+    workspace.hidden = split
+    splitView.hidden = !split
     for (const tab of tabs) {
       if (tab.pathname === location.pathname) {
         tab.setAttribute('aria-current', 'page')
@@ -412,7 +412,7 @@ function showWorkspace() {
     window.scrollTo(0, offsets.get(active) || 0)
   }
   if (!split && settings && location.hash) followLink()
-  poll()
+  poll(location.hash.slice(1))
 }
 
 function navigate(path) {

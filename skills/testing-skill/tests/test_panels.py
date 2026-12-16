@@ -62,6 +62,19 @@ class PanelTests(unittest.TestCase):
     def execute(self, resume=False):
         panels.process(self.lib, self.key, panels.claim(self.lib, self.key, resume), self.renderer)
 
+    def test_same_name_screens_keep_their_own_components(self):
+        other = panels.add(self.lib, fixture("blue"), "商店.png")["id"]
+        self.execute()
+        reopened = Library(self.root)
+        self.assertEqual({p["id"]: (p["state"], p["total"]) for p in panels.listing(reopened)},
+                         {self.key: ("ready", 3), other: ("draft", 0)})
+        first = panels.get(reopened, self.key)
+        second = panels.get(reopened, other)
+        self.assertEqual(len(first["parts"]), 3)
+        self.assertEqual(second["parts"], [])
+        self.assertEqual(panels.source_bytes(reopened, second), fixture("blue"))
+        self.assertEqual(panels.source_bytes(reopened, first), self.data)
+
     def test_native_art_and_placement(self):
         self.execute()
         panel = panels.get(Library(self.root), self.key, paths=True)

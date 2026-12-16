@@ -47,7 +47,10 @@ def from_image(library, image_id):
 
 def listing(library):
     with library.connect() as db:
-        return [dict(r) for r in db.execute("SELECT id,name,width,height,state FROM ui_panels ORDER BY rowid DESC")]
+        return [dict(r) for r in db.execute("""
+            SELECT p.id, p.name, p.width, p.height, p.state, p.stop,
+                   (SELECT count(*) FROM ui_parts WHERE panel=p.id) AS total
+            FROM ui_panels p ORDER BY p.rowid DESC""")]
 
 
 def source_bytes(library, panel):
