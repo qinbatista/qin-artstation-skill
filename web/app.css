@@ -145,7 +145,8 @@ main{width:min(92.8%,1632px);margin:auto;padding-bottom:36px}
 .panelHeader .fold{width:100%;align-self:stretch}
 .panelHeader .options{width:46px;height:auto}
 .panelHeader .options:focus-visible{outline-offset:-3px}
-.panelHeader .copyStyle{align-self:center;min-height:0;padding:0}
+.panelHeader .copyStyle{align-self:center;min-height:0;padding:0;gap:7px}
+.panelHeader .copyStyle::before{content:"Style ID";font-size:clamp(11px,.62em,13px);font-weight:500;color:var(--dim)}
 .panelHeader .fold:focus-visible{outline:none}
 .panelHeader .fold:focus-visible .name{outline:2px solid var(--accent);outline-offset:2px}
 .fold{font:inherit;min-width:0;justify-content:flex-start;gap:9px;padding:6px 14px}
