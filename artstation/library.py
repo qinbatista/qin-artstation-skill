@@ -327,16 +327,16 @@ class Library:
                         db.execute("UPDATE images SET active=0 WHERE id=?", (replace["edit"],))
                     old = db.execute("SELECT * FROM images WHERE style=? AND kind='reference' AND sha=?", (style, item["sha"])).fetchone()
                     if old:
-                        item = dict(old)
+                        item = dict(old, duplicate=bool(old["active"] and not replace))
                         if not item["active"]:
                             db.execute("UPDATE images SET active=1 WHERE id=?", (item["id"],))
                             item["active"] = 1
-                        if self.path(old).exists():
-                            self.read(old)
-                            if replace or not old["active"]:
-                                db.execute("UPDATE styles SET revision=revision+1 WHERE id=?", (style,))
-                            return {**item, "duplicate": bool(old["active"] and not replace)}
-                    db.execute("UPDATE styles SET revision=revision+1 WHERE id=?", (style,))
+                    # Restoring evicted bytes does not change the approved reference set.
+                    if old is None or not item["duplicate"]:
+                        db.execute("UPDATE styles SET revision=revision+1 WHERE id=?", (style,))
+                    if old and self.path(old).exists():
+                        self.read(old)
+                        return item
                 path = self.path(item)
                 path.parent.mkdir(parents=True, exist_ok=True)
                 with path.open("xb") as output:

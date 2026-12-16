@@ -230,6 +230,26 @@ print(json.dumps(run('list')))
             self.lib.update(other, 1, enable=[first["id"]])
         self.assertEqual(self.lib.show(other)["images"], [])
 
+    def test_same_original_restores_missing_bytes_without_changing_the_collection(self):
+        image = self.lib.add(self.style, fixture(), "first.png")
+        batch = self.lib.execute("style-inputs", self.style)
+        saved = self.lib.set_style_prompt(self.style, batch["revision"], batch["basis"], "ink")
+        self.lib.path(image).unlink()
+        reopened = Library(self.root)
+        receipt = reopened.add(self.style, fixture(), "other.png")
+        self.assertTrue(receipt["duplicate"])
+        self.assertEqual((receipt["id"], receipt["name"]), (image["id"], "first.png"))
+        self.assertEqual(reopened.read(receipt), fixture())
+        style = reopened.show(self.style)
+        self.assertEqual(style["revision"], saved["revision"])
+        self.assertTrue(style["stylePrompt"]["current"])
+        self.assertEqual(len(style["images"]), 1)
+        reopened.update(self.style, style["revision"], disable=[image["id"]])
+        reopened.path(image).unlink()
+        restored = reopened.add(self.style, fixture(), "enable.png")
+        self.assertFalse(restored["duplicate"])
+        self.assertEqual(reopened.show(self.style)["revision"], style["revision"] + 2)
+
     def test_cli_resolves_collection_and_panel_ids_with_duplicate_names(self):
         def lookup(command, key):
             args = [sys.executable, "-B", str(ROOT / "station.py"), "--cache", str(self.root), command, key]
