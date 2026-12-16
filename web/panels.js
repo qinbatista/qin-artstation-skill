@@ -1,6 +1,7 @@
 const $ = selector => document.querySelector(selector)
 const glyphs = {
   plus:'M12 5v14M5 12h14',
+  panel:'M3 4h18v16H3zM3 9h18M15 9v11',
   fit:'M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5',
   copy:'M9 9h12v12H9zM5 15H3V3h12v2',
   spark:'M10 5q1 8 8 8-7 1-8 9-1-8-8-9 7 0 8-8ZM18 2v6M15 5h6',

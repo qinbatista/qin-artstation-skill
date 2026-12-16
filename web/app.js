@@ -10,6 +10,8 @@ const glyphs = {
   history: 'M3 4v5h5M3.4 9A9 9 0 1 1 4 16M12 7v5l3 2',
   spark: 'M10 5q1 8 8 8-7 1-8 9-1-8-8-9 7 0 8-8ZM18 2v6M15 5h6',
   split: 'M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z',
+  upload: 'M12 16V3M7 8l5-5 5 5M4 15v5h16v-5',
+  layers: 'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
   download: 'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4',
   review: 'M3 4h18v13H9l-5 4v-4H3zM7 10l3 3 6-6',
 }
@@ -188,13 +190,21 @@ function render() {
     return card(image)
   }).join('')
   $('#detail').innerHTML = `
-    <section class="glass"><div class="line"><h2>参考图 <span>${enabled.length}</span></h2>
+    <div class="line heading">
+      <div class="name"><h1 id="styleName">${esc(style.name)}</h1>
+        <button data-action="id" id="copyStyle" title="复制集合 ID" aria-label="复制集合 ID">ID ${style.id} ${icon('copy')}</button></div>
+      <div class="actions">
+        <button data-action="edit" class="plain square" title="编辑画风" aria-label="编辑画风">${icon('edit')}</button>
+        ${style.reviews.length ? `<button data-action="history" class="plain square" title="审查记录 · ${style.reviews.length}" aria-label="审查记录">${icon('history')}</button>` : ''}
+        <button data-action="review">${icon('review')}AI 审查</button>
+      </div>
+    </div>
+    <section aria-labelledby="refsTitle"><div class="line"><h2 id="refsTitle">参考图 <span>${enabled.length}</span></h2>
       <div class="actions">${refs.length > enabled.length ? '<button class="plain" data-action="toggle">' + (showDisabled ? '隐藏停用' : '查看停用') + '</button>' : ''}
-      ${style.reviews.length ? `<button data-action="history" class="plain square" title="审查记录 · ${style.reviews.length}" aria-label="审查记录">${icon('history')}</button>` : ''}
-      <button data-action="review">${icon('review')}AI 审查</button></div></div>
-      <div class="grid sources ${galleryShape(selected)}">${selected.map(card).join('')}
-      <button data-action="upload" class="dropbox" title="PNG、JPG、WebP · 最大 32 MB">${icon('plus')}添加参考图</button></div></section>
-    <section class="glass"><div class="line"><h2>图集 <span>${outputs.size}</span></h2>
+        ${selected.length ? `<button data-action="upload">${icon('upload')}添加图片</button>` : ''}</div></div>
+      <div class="grid sources ${galleryShape(selected)}">${selected.length ? selected.map(card).join('') :
+        `<button data-action="upload" class="dropbox" title="PNG、JPG、WebP · 最大 32 MB">${icon('plus')}添加参考图</button>`}</div></section>
+    <section aria-labelledby="resultsTitle"><div class="line"><h2 id="resultsTitle">AI 生成图 <span>${outputs.size}</span></h2>
       <button class="primary" data-action="generate">${icon('spark')}生成新图</button></div>
       ${gallery ? `<div class="grid results ${galleryShape([...outputs.values()])}">` + gallery + '</div>' : ''}</section>`
 }
@@ -209,7 +219,6 @@ async function refresh(force=false) {
   settings = data
   $('#welcome').hidden = !!id
   $('#workspace').hidden = !id
-  $('#collection').hidden = !id
   if (!id) {
     style = null
     return
@@ -222,14 +231,19 @@ async function refresh(force=false) {
   if (changed) {
     const names = new Map()
     for (const s of data.styles) names.set(s.name, (names.get(s.name) || 0) + 1)
-    $('#styles').replaceChildren(...data.styles.map(s =>
-      new Option(names.get(s.name) > 1 ? s.name + ' · ' + s.id : s.name, s.id)))
+    $('#count').textContent = data.styles.length
+    $('#styles').innerHTML = data.styles.map(s => `
+      <a href="#${s.id}" title="${esc(s.name)} · ${s.id}">
+        ${s.cover ? `<img src="/api/thumb/${s.cover}" loading="lazy" alt="">` : icon('layers')}
+        <span>${esc(s.name)}${names.get(s.name) > 1 ? `<small>${s.id}</small>` : ''}</span>
+        <small>${s.total}</small>
+      </a>`).join('')
   }
-  if (changed || id !== style?.id || force) {
-    $('#styles').value = id
-    $('#styles').title = current.name
-    $('#copyStyle span').textContent = 'ID ' + id
-    $('#copyStyle').title = '复制集合 ID · ' + id
+  if (changed || id !== style?.id) {
+    $('#styles [aria-current]')?.removeAttribute('aria-current')
+    const active = $('#styles a[href="#' + id + '"]')
+    active.setAttribute('aria-current','true')
+    if (id !== style?.id) active.scrollIntoView({block:'nearest',inline:'nearest'})
   }
   if (force || JSON.stringify(style) !== JSON.stringify(current)) {
     style = current
@@ -323,6 +337,8 @@ $('#detail').onclick = guard(async event => {
     return refresh()
   }
   switch (d.action) {
+    case 'edit': return editor(style)
+    case 'id': return copy(style.id)
     case 'history': return popup('审查记录', style.reviews.map(r =>
       `<p class="notes">v${r.revision}　${esc(r.comment)}</p>`).join(''))
     case 'upload': return choose()
@@ -332,9 +348,6 @@ $('#detail').onclick = guard(async event => {
   }
 })
 $('#create').onclick = () => editor()
-$('#editStyle').onclick = () => editor(style)
-$('#copyStyle').onclick = guard(() => copy(style.id))
-$('#styles').onchange = event => select(event.target.value)
 $('#first').onsubmit = guard(async event => {
   event.preventDefault()
   const result = await api('create', {name:$('#firstName').value})
