@@ -166,10 +166,11 @@ function galleryShape(images) {
 function card(item) {
   const disabled = !item.active ? '<small class="badge">已停用</small>' : ''
   if (!item.available) return `<div class="missing">文件已清理<small>${esc(item.name)}</small></div>`
+  const caption = item.name.replace(/\.(png|jpe?g|webp)$/i, '') || item.name
   return `<div class="card">
     <button class="thumb" style="--ratio:${item.width}/${item.height}" data-view="${item.id}" aria-label="预览 ${esc(item.name)}">
     <img alt="${esc(item.name)}" src="/api/thumb/${item.id}" loading="lazy">${disabled}</button>
-    <div class="line info"><span title="${esc(item.name)}">${esc(item.name)}</span><button data-split="${item.id}" class="plain">${icon('split')}拆图</button></div></div>`
+    <div class="line info"><span title="${esc(item.name)}">${esc(caption)}</span><button data-split="${item.id}" class="plain">${icon('split')}拆图</button></div></div>`
 }
 function jobCard(job) {
   const pending = job.state === 'pending'

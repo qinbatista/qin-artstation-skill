@@ -168,7 +168,11 @@ footer{justify-content:flex-end;flex-wrap:wrap;margin-top:22px}
   header .actions button{padding:6px}
 }
 #sourceSet{margin-top:18px}
-.sourceGrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;max-height:192px;overflow-y:auto;padding:3px;margin:6px -3px 0}
+.sourceGrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;max-height:clamp(84px,23dvh,192px);overflow-y:auto;overscroll-behavior:contain;padding:3px;margin:6px -3px 0}
+@media(max-height:760px){
+  #generator label,#sourceSet{margin-top:12px}
+  #generator footer{margin-top:14px}
+}
 .sourceGrid button{position:relative;padding:2px;aspect-ratio:1;border:1px solid var(--line);background:var(--paper);min-width:0;overflow:hidden}
 .sourceGrid img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .sourceGrid button[aria-pressed=true]{border:2px solid var(--accent);opacity:1}
