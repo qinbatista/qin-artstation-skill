@@ -11,13 +11,13 @@ from urllib.parse import parse_qs, urlsplit
 
 from PIL import Image
 
-from . import generation, layers, panels, photoshop, splitting, toolkit
+from . import gallery, generation, layers, panels, photoshop, splitting, toolkit
 from .codex_panel import Codex
 from .library import MAX_BYTES, ROOT, original
 
 STATIC = {
     "/": "index.html", "/panels": "index.html", "/mark.svg": "mark.svg",
-    "/common.js": "common.js", "/app.js": "app.js", "/panels.js": "panels.js",
+    "/common.js": "common.js", "/app.js": "app.js", "/gallery.js": "gallery.js", "/panels.js": "panels.js",
     "/app.css": "app.css", "/panels.css": "panels.css",
 }
 
@@ -101,10 +101,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.json(panels.add(self.library, data, name))
             if action in ("upload", "finish"):
                 name = parse_qs(url.query, max_num_fields=4).get("name", ["image"])[0]
-                job = key if action == "finish" else None
-                style = generation.recipe(self.library, key)["style"] if job else key
                 with self.server.image_slots:
-                    return self.json(self.library.add(style, data, name, job=job))
+                    return self.json(gallery.upload(self.library, action, key, data, name))
             body = json.loads(data)
             if not isinstance(body, dict):
                 raise ValueError("无效参数")
@@ -146,10 +144,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_bytes(toolkit.bundle(library, key), "application/zip", filename=f"UI-{key}.zip")
             case "styles" | "gallery":
                 paths = {k: str(v) for k, v in library.roots.items()}
-                styles = library.gallery() if action == "gallery" else library.listing()
+                styles = gallery.query(library, action)["styles"] if action == "gallery" else library.listing()
                 return self.json(dict(styles=styles, local=bool(library.sd_port), paths=paths, agentLimit=generation.AGENT_LIMIT, cacheOverride=library.cache_override))
             case "style":
-                return self.json(library.show(key))
+                return self.json(gallery.query(library, action, key))
             case "file" | "thumb":
                 with self.server.image_slots:
                     item = library.image(key)
@@ -188,22 +186,12 @@ class Handler(BaseHTTPRequestHandler):
                 return {"id": key}
             case "pausepanel":
                 return panels.pause(library, key)
-            case "create":
-                return library.create(body["name"], body.get("notes", ""))
-            case "update":
-                return library.update(key, **body)
-            case "promote":
-                return library.promote(key, replace=body.get("replace") is True)
-            case "generate":
-                job = generation.prepare(library, key, body["prompt"], body["engine"], body.get("edit"), body.get("selected"))
-                if body["engine"] != "agent":
-                    task = self.server.worker.submit(generation.run, library, job)
-                    task.add_done_callback(lambda done: done.exception())  # Failure is recorded in the job row.
-                return {"id": job}
-            case "cancel":
-                return generation.cancel(library, key)
             case _:
-                raise LookupError("地址无效")
+                result = gallery.change(library, action, key, body)
+                if action == "generate" and body.get("engine", "agent") != "agent":
+                    task = self.server.worker.submit(generation.run, library, result["id"])
+                    task.add_done_callback(lambda done: done.exception())
+                return result
 
 
 def serve(library, port):

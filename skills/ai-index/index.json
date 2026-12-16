@@ -10,7 +10,7 @@
       "id": "library",
       "summary": "Persistent collections, original images, review and promotion.",
       "document": "skills/ai-index/cache/README.md",
-      "sources": ["artstation/library.py", "artstation/__init__.py"],
+      "sources": ["artstation/library.py", "artstation/gallery.py", "artstation/__init__.py"],
       "code_targets": [
         {"id":"add","file":"artstation/library.py","symbol":"Library.add","anchor":"def add(self, style, data, filename, *, job=None, replace=None):","summary":"Verify bytes and bind them to a reference or job."},
         {"id":"update","file":"artstation/library.py","symbol":"Library.update","anchor":"def update(self, style, revision, *, name=None, notes=None, comment=\"\", enable=(), disable=()):","summary":"Apply review changes against the displayed revision."}
@@ -50,13 +50,13 @@
       "id": "interface",
       "summary": "Gallery, loopback API and command line.",
       "document": "skills/ai-index/structure.md",
-      "sources": ["web/app.js", "web/common.js", "web/app.css", "web/index.html", "web/mark.svg", "station.py", "artstation/server.py"],
+      "sources": ["web/app.js", "web/gallery.js", "web/common.js", "web/app.css", "web/index.html", "web/mark.svg", "station.py", "artstation/server.py"],
       "dependencies": [{"module":"library","reason":"Read collections and update references."},{"module":"generation","reason":"Submit jobs."},{"module":"split","reason":"Inspect panels and export game assets."}],
       "code_targets": [
         {"id":"route","file":"artstation/server.py","symbol":"Handler.dispatch","anchor":"def dispatch(self):","summary":"Validate local requests and route images by ID."},
         {"id":"main","file":"station.py","symbol":"main","anchor":"def main(args):","summary":"Select storage and run the requested operation."},
         {"id":"workspace","file":"web/app.js","symbol":"showWorkspace","anchor":"function showWorkspace() {","summary":"Switch views in one document and retain each workspace's local state."},
-        {"id":"gallery","file":"web/app.js","symbol":"createPanel","anchor":"function createPanel(id) {","summary":"Bind one panel's references, settings and on-demand result history to a style ID."}
+        {"id":"gallery","file":"web/gallery.js","symbol":"createPanel","anchor":"function createPanel(id) {","summary":"Bind one panel's references, settings and on-demand result history to a style ID."}
       ]
     },
     {

@@ -152,6 +152,12 @@ class Library:
               FROM styles s ORDER BY s.rowid DESC""")
             return [dict(row) for row in rows]
 
+    def describe(self, item, paths=False):
+        path = self.path(item)
+        item["available"] = path.is_file()
+        if paths:
+            item["path"] = str(path)
+
     def gallery(self):
         """List panels in creation order. Leave job details and results for expansion."""
         with self.connect() as db:
@@ -166,7 +172,7 @@ class Library:
                 SELECT id,style,kind,name,ext,width,height,active
                 FROM images WHERE kind='reference' ORDER BY rowid"""):
                 item = dict(row)
-                item["available"] = self.path(item).is_file()
+                self.describe(item)
                 styles[item["style"]]["references"].append(item)
             return list(styles.values())
 
@@ -175,10 +181,7 @@ class Library:
             result = one(db, "SELECT * FROM styles WHERE id=?", (style,))
             images = [dict(row) for row in db.execute("SELECT * FROM images WHERE style=? ORDER BY rowid", (style,))]
             for item in images:
-                path = self.path(item)
-                item["available"] = path.is_file()
-                if paths:
-                    item["path"] = str(path)
+                self.describe(item, paths)
             result["images"] = images
             result["jobs"] = [dict(row) for row in db.execute("SELECT id,engine,prompt,state,error,result,created,json_extract(snapshot,'$.edit') AS edit FROM jobs WHERE style=? ORDER BY rowid DESC", (style,))]
             result["reviews"] = [dict(row) for row in db.execute("SELECT * FROM reviews WHERE style=? ORDER BY rowid DESC", (style,))]

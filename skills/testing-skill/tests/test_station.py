@@ -303,7 +303,7 @@ class StationTests(unittest.TestCase):
             page = get("/")
             self.assertEqual(get("/panels"), page)
             self.assertEqual(page.count(b"<nav "), 1)
-            for path in ("/app.js", "/common.js", "/panels.js", "/app.css", "/panels.css"):
+            for path in ("/app.js", "/gallery.js", "/common.js", "/panels.js", "/app.css", "/panels.css"):
                 self.assertTrue(get(path))
 
     def test_loopback_api(self):

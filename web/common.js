@@ -26,21 +26,24 @@ function icon(name) {
 }
 const esc = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
 
-let toastTimer
-function notify(text) {
-  clearTimeout(toastTimer)
-  $('#toast').textContent = text
-  $('#toast').hidden = false
-  const modal = $('#modal')
-  if (modal.open) modal.append($('#toast'))
-  toastTimer = setTimeout(() => { $('#toast').hidden = true }, 3300)
+export function notifier($) {
+  let toastTimer
+  return function notify(text) {
+    clearTimeout(toastTimer)
+    $('#toast').textContent = text
+    $('#toast').hidden = false
+    const modal = $('#modal')
+    if (modal.open) modal.append($('#toast'))
+    toastTimer = setTimeout(() => { $('#toast').hidden = true }, 3300)
+  }
 }
-async function api(action, body) {
+const notify = notifier($)
+async function api(action, body, base='/api/') {
   const options = body === undefined ? {} : {
     method:'POST', headers:{'X-Studio':'1','Content-Type':body instanceof File ? 'application/octet-stream':'application/json'},
     body:body instanceof File ? body : JSON.stringify(body)
   }
-  const response = await fetch('/api/' + action, options)
+  const response = await fetch(base + action, options)
   const result = await response.json()
   if (!response.ok) throw new Error(result.error || '操作失败')
   return result

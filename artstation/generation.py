@@ -6,7 +6,6 @@ from io import BytesIO
 import json
 import time
 
-import numpy as np
 from PIL import Image, ImageOps
 
 from .library import MAX_BYTES, clean, one, original, uid
@@ -80,6 +79,7 @@ def cancel(library, job):
 
 
 def reference_sheet(library, snapshot):
+    import numpy as np
     refs = snapshot["references"]
     if snapshot.get("edit"):
         source, extension = original(library.read(library.image(snapshot["edit"])))
@@ -97,6 +97,7 @@ def reference_sheet(library, snapshot):
 
 
 def pattern(sheet, seed):
+    import numpy as np
     """Fold sampled reference pixels into a mirrored rosette."""
     digest = sha256(seed.encode()).digest()
     y, x = np.mgrid[-512:512, -512:512].astype("float32") / 512
