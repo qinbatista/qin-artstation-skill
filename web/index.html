@@ -38,41 +38,35 @@
         <button class="copyStyle" title="复制 UI ID" aria-label="复制 UI ID"><span></span><span data-icon="copy"></span></button>
       </div>
       <div class="line partSummary">
-        <strong>组件 <span class="count"></span></strong>
+        <strong>图层 <span class="count"></span></strong>
         <small class="status" role="status"></small>
+        <button class="psd square" title="下载分层 PSD" aria-label="下载 PSD"><span data-icon="download"></span></button>
       </div>
     </header>
     <div class="screenBody">
       <section class="board" aria-label="UI 画布">
-        <div class="viewport">
+        <div class="viewport" tabindex="0" aria-label="双击画布或按回车切换原始尺寸">
           <div class="surface" hidden>
             <div class="sheet"><img class="source" loading="lazy" alt="UI 原图"><div class="assembly"></div><div class="outline" hidden></div></div>
           </div>
           <p class="sourceError" hidden>原图不可用</p>
         </div>
         <div class="bar">
-          <div class="modes">
-            <button data-mode="source" aria-pressed="true">原图</button>
-            <button data-mode="overlay" disabled>叠加</button>
-            <button data-mode="assembly" disabled>拼合</button>
-          </div>
-          <small class="dimensions"></small>
-          <label class="mix" hidden><input type="range" min="0" max="100" value="60" aria-label="叠加不透明度"><output>60%</output></label>
-          <div class="actions">
-            <button class="plain square fit" title="适合画布" aria-label="适合画布" disabled><span data-icon="fit"></span></button>
-            <button class="plain zoom" title="原始尺寸" disabled>100%</button>
-          </div>
+          <button class="compare square" title="切换到拆图" aria-label="原图与拆图切换" disabled><span data-icon="swap"></span></button>
+          <label class="mix">
+            <span>原图</span><input type="range" min="0" max="100" value="0" aria-label="拆图比例" disabled><span>拆图</span><span class="percent" aria-hidden="true">0%</span>
+          </label>
         </div>
       </section>
-      <section class="inspector" aria-label="组件">
-        <div class="runbox">
+      <section class="inspector" aria-label="图层">
+        <div class="runbox" hidden>
           <button class="run primary" disabled><span data-icon="spark"></span><span class="runText">Codex 自动拆图</span></button>
-          <button class="handoff" hidden><span data-icon="copy"></span>复制游戏拼接指令</button>
           <p class="message"></p>
           <progress hidden aria-label="生成进度"></progress>
         </div>
         <div class="items"></div>
         <div class="selection" hidden></div>
+        <button class="handoff plain" hidden><span data-icon="copy"></span>复制游戏拼接指令</button>
       </section>
     </div>
   </article>

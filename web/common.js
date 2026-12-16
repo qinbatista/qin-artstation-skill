@@ -1,12 +1,10 @@
 const $ = selector => document.querySelector(selector)
 const glyphs = {
   panel:'M3 4h18v16H3zM3 9h18M15 9v11',
-  fit:'M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5',
+  swap:'M3 7h17l-4-4m5 14H4l4 4',
   spark:'M10 5q1 8 8 8-7 1-8 9-1-8-8-9 7 0 8-8ZM18 2v6M15 5h6',
-  layers:'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
   visible:'M2 12q10-16 20 0-10 16-20 0M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
   hidden:'M3 3l18 18M3 12l3-4m3-2c4-2 9 0 13 6l-3 4M3 12q6 9 13 6',
-  label:'M4 7V4h16v3M12 4v16M8 20h8',
   plus: 'M12 5v14M5 12h14',
   folder: 'M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 10h18',
   help: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M9 9a3 3 0 1 1 5 2.3q-2 1.2-2 2.7M12 17h.01',

@@ -25,9 +25,10 @@ function createScreen(summary) {
   const fold = find('.fold'), body = find('.screenBody')
   const viewport = find('.viewport'), surface = find('.surface'), sheet = find('.sheet')
   const run = find('.run'), handoff = find('.handoff')
+  const range = find('.mix input'), compare = find('.compare')
   const foldKey = 'artstation.fold.ui.' + id
   const hidden = new Set()
-  let panel, selected, mode = 'source', autoFit = true, busy = false, revision = 0
+  let panel, selected, autoFit = true, busy = false, revision = 0
 
   find('.name').id = 'screen-' + id
   find('.name').textContent = name
@@ -39,7 +40,6 @@ function createScreen(summary) {
   find('.copyStyle').onclick = () => copy(id)
   sheet.style.width = width + 'px'
   sheet.style.height = height + 'px'
-  find('.dimensions').textContent = width + ' × ' + height
   find('.source').onerror = () => {
     surface.hidden = true
     find('.sourceError').hidden = false
@@ -73,33 +73,75 @@ function createScreen(summary) {
     surface.style.height = height * ratio + 'px'
     sheet.style.transform = 'scale(' + ratio + ')'
     sheet.style.setProperty('--line-width', (1.6/ratio) + 'px')
-    find('.zoom').textContent = Math.round(ratio * 100) + '%'
-    find('.fit').setAttribute('aria-pressed',autoFit)
+    viewport.title = width + ' × ' + height + (autoFit ? ' · 双击查看原始尺寸' : ' · 双击适合画布')
   }
   const observer = new ResizeObserver(resize)
   observer.observe(viewport)
-  find('.fit').onclick = () => { autoFit = true; resize() }
-  find('.zoom').onclick = () => { autoFit = !autoFit; resize() }
+  function toggleZoom() {
+    autoFit = !autoFit
+    resize()
+  }
+  viewport.ondblclick = toggleZoom
+  viewport.onkeydown = event => { if (event.key === 'Enter') toggleZoom() }
 
   function display() {
-    find('.source').hidden = mode === 'assembly'
-    find('.assembly').hidden = mode === 'source'
-    find('.mix').hidden = mode !== 'overlay'
-    find('.dimensions').hidden = mode === 'overlay'
-    const amount = find('.mix input').value
-    find('.mix output').textContent = amount + '%'
-    find('.assembly').style.opacity = mode === 'overlay' ? amount/100 : 1
-    root.querySelectorAll('[data-mode]').forEach(btn => {
-      btn.disabled = btn.dataset.mode !== 'source' && !panel?.parts.length
-      btn.setAttribute('aria-pressed', btn.dataset.mode === mode)
-    })
+    const amount = range.valueAsNumber
+    const source = find('.source'), assembly = find('.assembly')
+    source.style.opacity = 1 - amount / 100
+    assembly.style.opacity = amount / 100
+    source.hidden = amount === 100
+    assembly.hidden = amount === 0
+    range.disabled = compare.disabled = !panel?.parts.length
+    range.setAttribute('aria-valuetext', '原图 ' + (100-amount) + '%，拆图 ' + amount + '%')
+    range.style.setProperty('--mix', amount + '%')
+    find('.percent').textContent = amount + '%'
+    compare.title = amount >= 50 ? '切换到原图' : '切换到拆图'
   }
-  find('.modes').onclick = event => {
-    if (!event.target.dataset.mode) return
-    mode = event.target.dataset.mode
+  range.oninput = display
+  compare.onclick = () => {
+    range.value = range.valueAsNumber >= 50 ? 0 : 100
     display()
   }
-  find('.mix input').oninput = display
+
+  // A pending PNG has no pixels yet. Mark its location on a miniature of the whole source.
+  function drawMaps() {
+    const source = find('.source')
+    if (!source.naturalWidth) return
+    const scale = 112 / Math.max(width, height)
+    for (const canvas of root.querySelectorAll('[data-map]')) {
+      const part = panel.parts[Number(canvas.dataset.map)]
+      canvas.width = Math.max(1, Math.round(width * scale))
+      canvas.height = Math.max(1, Math.round(height * scale))
+      const ctx = canvas.getContext('2d')
+      ctx.drawImage(source, 0, 0, canvas.width, canvas.height)
+      const box = [part.x * scale, part.y * scale, part.w * scale, part.h * scale]
+      ctx.beginPath()
+      ctx.rect(0, 0, canvas.width, canvas.height)
+      ctx.rect(...box)
+      ctx.fillStyle = '#091321ad'
+      ctx.fill('evenodd')
+      ctx.strokeStyle = '#ffdf86'
+      ctx.lineWidth = 4
+      ctx.strokeRect(...box)
+    }
+  }
+  find('.source').onload = drawMaps
+  function layerRow(part, index) {
+    const label = part.role === 'label', muted = hidden.has(part.id)
+    const filename = part.filename || part.name
+    const detail = label ? part.text : part.available ? part.native.join(' × ') :
+      part.native ? '文件缺失' : '待生成，缩略图标出原图位置'
+    const thumb = label ? `<span class="typeSample">${esc(part.text)}</span>` :
+      part.available ? `<img src="/api/part/${part.id}" alt="" loading="lazy">` :
+      `<canvas data-map="${index}"></canvas>`
+    return `<div class="row ${muted ? 'muted' : ''}" data-kind="${part.role}">
+      <button data-toggle="${part.id}" aria-label="${muted?'显示':'隐藏'}${esc(filename)}" class="plain square">${icon(muted?'hidden':'visible')}</button>
+      <button data-select="${part.id}" title="${esc(filename)} · ${labels[part.role]} · ${esc(detail)}">
+        <span class="thumbbox" aria-hidden="true">${thumb}</span>
+        <span class="partName">${esc(filename)}</span>
+        ${label ? '<span class="typeBadge" aria-hidden="true">T</span>' : ''}
+      </button></div>`
+  }
 
   function inspect() {
     const part = panel.parts.find(p => p.id === selected)
@@ -110,9 +152,9 @@ function createScreen(summary) {
     if (!part) return
     position(find('.outline'),part)
     const label = part.role === 'label'
-    info.innerHTML = `<div class="line"><b>${esc(part.name)}</b>
+    info.innerHTML = `<div class="line"><b>${esc(part.filename || part.name)}</b>
       <button class="plain square" data-copy-part title="复制组件 ID · ${part.id}" aria-label="复制组件 ID">${icon('copy')}</button>
-      ${part.available ? `<a href="/api/part/${part.id}" download="${part.id}.png">${icon('download')}PNG</a>` : ''}</div>
+      ${part.available ? `<a href="/api/part/${part.id}" download="${esc(part.filename)}">${icon('download')}PNG</a>` : ''}</div>
       <dl><dt>位置</dt><dd>X ${part.x}　Y ${part.y}</dd>
       <dt>原图范围</dt><dd>${part.w} × ${part.h} px</dd>
       <dt>${label ? '文字' : '素材尺寸'}</dt><dd>${label ? esc(part.text) : part.native ? part.native.join(' × ') + ' px' : '待生成'}</dd></dl>`
@@ -121,38 +163,35 @@ function createScreen(summary) {
   function drawParts() {
     const assembly = find('.assembly')
     assembly.replaceChildren()
+    const metrics = document.createElement('canvas').getContext('2d')
+    const family = getComputedStyle(assembly).fontFamily
     for (const part of panel.parts) {
-      const label = part.role === 'label'
-      if (!label && !part.available) continue
-      const el = document.createElement(label ? 'span' : 'img')
-      if (label) {
+      const el = document.createElement(part.available ? 'img' : 'span')
+      if (part.role === 'label') {
         el.textContent = part.text
-        el.style.fontSize = part.fontSize + 'px'
+        const lines = part.text.split('\n')
+        metrics.font = part.fontSize + 'px ' + family
+        const widest = Math.max(1, ...lines.map(line => metrics.measureText(line).width))
+        const scale = Math.min(1, part.w / widest, part.h / (part.fontSize * 1.1 * lines.length))
+        el.style.fontSize = (part.fontSize * scale) + 'px'
         el.style.color = part.color
-      } else {
+      } else if (part.available) {
         el.src = '/api/part/' + part.id
-        el.alt = part.name
+        el.alt = part.filename
+      } else {
+        el.className = 'bounds'
+        el.dataset.kind = part.role
       }
       el.dataset.id = part.id
       el.hidden = hidden.has(part.id)
       position(el, part.frame || part)
       assembly.append(el)
     }
-    if (panel.parts.length) {
-      const scroll = find('.items').scrollTop
-      find('.items').innerHTML = [...panel.parts].reverse().map(p => {
-        const label = p.role === 'label', muted = hidden.has(p.id)
-        const thumb = p.available ? `<img src="/api/part/${p.id}" alt="" loading="lazy">` : icon(label ? 'label' : 'layers')
-        const tag = label ? 'UI Toolkit' : p.available ? p.native.join(' × ') : p.native ? '文件已清理' : '待生成'
-        return `<div class="row ${muted?'muted':''}" data-kind="${p.role}"><button data-select="${p.id}" title="${esc(p.name)} · ${labels[p.role]} · ${tag}">
-          <span class="thumbbox">${thumb}</span><span class="partName">${esc(p.name)}</span>
-          ${p.native && !p.available ? '<small>文件已清理</small>' : ''}</button>
-          <button data-toggle="${p.id}" aria-label="${muted?'显示':'隐藏'}${esc(p.name)}" class="plain square">${icon(muted?'hidden':'visible')}</button></div>`
-      }).join('')
-      find('.items').scrollTop = scroll
-    } else {
-      find('.items').replaceChildren()
-    }
+    const items = find('.items')
+    const scroll = items.scrollTop
+    items.innerHTML = panel.parts.map(layerRow).reverse().join('')
+    items.scrollTop = scroll
+    drawMaps()
     inspect()
     display()
   }
@@ -166,8 +205,15 @@ function createScreen(summary) {
       const id = b.dataset.toggle
       if (hidden.has(id)) hidden.delete(id)
       else hidden.add(id)
-      if (mode === 'source') mode = 'assembly'
-      drawParts()
+      const part = panel.parts.find(p => p.id === id)
+      const muted = hidden.has(id)
+      b.closest('.row').classList.toggle('muted', muted)
+      b.innerHTML = icon(muted ? 'hidden' : 'visible')
+      b.setAttribute('aria-label', (muted ? '显示' : '隐藏') + (part.filename || part.name))
+      find('[data-id="' + id + '"]').hidden = muted
+      if (!range.valueAsNumber) range.value = 100
+      display()
+      inspect()
     }
   }
   sheet.onclick = event => {
@@ -198,26 +244,29 @@ function createScreen(summary) {
       find('progress').max = art.length
       find('progress').value = done
     } else find('progress').removeAttribute('value')
-    run.hidden = panel.state === 'ready'
+    find('.runbox').hidden = panel.state !== 'draft' && !processing
     run.disabled = busy || !!panel.stop || (!connected && !processing)
     handoff.hidden = panel.state !== 'ready'
     handoff.disabled = busy || missing
-    find('.runText').textContent = processing ? '本步后暂停' : panel.state === 'draft' ? 'Codex 自动拆图' : '继续生成'
+    find('.runText').textContent = processing ? '本步后暂停' : 'Codex 自动拆图'
     const messages = {
       draft:'原图将发给 Codex，可能消耗图像额度。',
       generating:`素材 ${done} / ${art.length}`,
       failed:(panel.error || '生成中断') + '。重试前请核对已有结果。'
     }
-    find('.message').textContent = missing ? '临时素材已清理，请恢复原件。' :
+    const detail = missing ? '临时素材已清理，请恢复原件。' :
       !connected && !processing && panel.state !== 'ready' ? '请安装并登录 Codex CLI 后重启服务。' : messages[panel.state] || ''
+    find('.message').textContent = detail
+    find('.status').title = detail
+    if (missing) find('.status').textContent = '缺少文件'
   }
   run.onclick = async () => {
-    if (busy || !panel) return
+    if (busy || !panel || (panel.state !== 'draft' && !active(panel.state))) return
     busy = true
     updateState()
     try {
       if (active(panel.state)) await request('pausepanel/'+panel.id, {})
-      else await request('startpanel/'+panel.id, {sendToCodex:true, resume:panel.state !== 'draft'})
+      else await request('startpanel/'+panel.id, {sendToCodex:true})
       await load()
     } catch (e) { notify(e.message) }
     finally { busy = false; updateState() }
@@ -241,6 +290,23 @@ function createScreen(summary) {
     finally { busy = false; updateState() }
   }
 
+  const download = find('.psd')
+  download.onclick = async () => {
+    download.disabled = true
+    try {
+      const response = await fetch('/api/psd/' + id)
+      if (!response.ok) throw new Error((await response.json()).error || 'PSD 下载失败')
+      const url = URL.createObjectURL(await response.blob())
+      const link = document.createElement('a')
+      link.href = url
+      link.download = name.replace(/\.(png|webp|jpe?g)$/i, '').replace(/[\\/:*?"<>|]/g, '_') + '.psd'
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(url), 30000)
+      if (find('.status').dataset.state !== 'ready') notify('草稿 PSD 保留原图，待生成图层为空')
+    } catch (error) { notify(error.message) }
+    finally { download.disabled = false }
+  }
+
   async function load() {
     const ticket = ++revision
     try {
@@ -248,7 +314,6 @@ function createScreen(summary) {
       if (ticket !== revision) return
       const changed = JSON.stringify(panel?.parts) !== JSON.stringify(next.parts)
       panel = next
-      find('.fit').disabled = find('.zoom').disabled = false
       if (changed) drawParts()
       updateState()
     } catch (error) {

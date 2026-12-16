@@ -112,6 +112,37 @@ class PanelTests(unittest.TestCase):
                     self.assertIn(entry["file"], styles)
                     self.assertEqual(archive.read(entry["file"]), self.renderer.assets[entry["order"]])
 
+    def test_photoshop_draft_and_completed_layers(self):
+        draft = PSDImage.open(BytesIO(toolkit.photoshop(self.lib, self.key)))
+        self.assertEqual([layer.name for layer in draft], ["原图"])
+        self.assertTrue(draft[0].visible)
+        self.assertEqual(self.renderer.calls, [])
+        self.execute()
+        document = PSDImage.open(BytesIO(toolkit.photoshop(self.lib, self.key)))
+        self.assertEqual(document.size, (65, 49))
+        self.assertEqual([layer.name for layer in document], ["原图", "底层.png", "按钮.png", "文字"])
+        self.assertEqual([layer.visible for layer in document], [False, True, True, True])
+        self.assertEqual(document[0].topil().convert("RGBA").tobytes(), Image.open(BytesIO(self.data)).tobytes())
+        self.assertEqual(document[1].bbox, (-14, -7, 76, 38))
+        self.assertEqual(document[2].bbox, (9, 4, 54, 34))
+        self.assertEqual(document[2].topil().getpixel((22, 15)), (128, 0, 128, 255))
+        self.assertIsNotNone(document[3].topil().getchannel("A").getbbox())
+
+    def test_layer_filenames_are_unique_and_portable(self):
+        used = set()
+        self.assertEqual([panels.png_filename(s, used) for s in ("a/b", "A:B.PNG", "CON", "...", "按钮")],
+                         ["a_b.png", "A_B-2.png", "_CON.png", "Layer.png", "按钮.png"])
+
+    def test_missing_art_preserves_the_layer_and_source(self):
+        self.execute()
+        panel = panels.get(self.lib, self.key, paths=True)
+        Path(panel["parts"][1]["path"]).unlink()
+        document = PSDImage.open(BytesIO(toolkit.photoshop(self.lib, self.key)))
+        self.assertEqual(document[2].name, "[文件缺失] 按钮.png")
+        self.assertEqual(document[2].bbox, (9, 4, 54, 34))
+        self.assertIsNone(document[2].topil().getchannel("A").getbbox())
+        self.assertEqual([layer.visible for layer in document], [True, False, False, False])
+
     def test_game_handoff_matches_zip_and_protects_user_edits(self):
         self.execute()
         handoff = toolkit.handoff(self.lib, self.key)
@@ -144,6 +175,11 @@ class PanelTests(unittest.TestCase):
         saved = panels.get(self.lib, self.key)
         self.assertEqual(saved["state"], "paused")
         self.assertTrue(saved["parts"][0]["available"])
+        draft = PSDImage.open(BytesIO(toolkit.photoshop(self.lib, self.key)))
+        self.assertEqual([layer.name for layer in draft], ["原图", "底层.png", "[待生成] 按钮.png", "文字"])
+        self.assertEqual([layer.visible for layer in draft], [True, False, False, False])
+        self.assertEqual(draft[2].bbox, (14, 9, 49, 29))
+        self.assertIsNone(draft[2].topil().getchannel("A").getbbox())
         with self.assertRaises(ValueError):
             toolkit.bundle(self.lib, self.key)
         with self.assertRaises(ValueError):
@@ -165,6 +201,8 @@ class PanelTests(unittest.TestCase):
         self.assertEqual([item[0] for item in self.renderer.calls], ["plan", "底层", "按钮", "按钮"])
         complete = panels.get(self.lib, self.key, paths=True)
         Path(complete["parts"][0]["path"]).write_bytes(fixture())
+        with self.assertRaisesRegex(ValueError, "内容已改变"):
+            toolkit.photoshop(self.lib, self.key)
         with self.assertRaisesRegex(ValueError, "内容已改变"):
             toolkit.bundle(self.lib, self.key)
         Path(complete["path"]).write_bytes(original)
@@ -241,6 +279,15 @@ class PanelTests(unittest.TestCase):
             self.assertNotIn(str(self.root), str(state))
             http.request("GET", "/api/part/" + state["parts"][0]["id"])
             self.assertEqual(http.getresponse().read(), self.renderer.assets[0])
+            http.request("GET", "/api/psd/" + key)
+            response = http.getresponse()
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.getheader("Content-Type"), "image/vnd.adobe.photoshop")
+            self.assertIn(".psd", response.getheader("Content-Disposition"))
+            data = response.read()
+            self.assertEqual(data[:4], b"8BPS")
+            document = PSDImage.open(BytesIO(data))
+            self.assertEqual(document[1].name, state["parts"][0]["filename"])
             http.request("GET", "/api/toolkit/" + key)
             with ZipFile(BytesIO(http.getresponse().read())) as archive:
                 self.assertIn("Panel.uxml", archive.namelist())

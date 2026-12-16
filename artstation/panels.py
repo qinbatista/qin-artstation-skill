@@ -83,6 +83,22 @@ def asset_bytes(library, part_id):
     return data
 
 
+def png_filename(name, used):
+    """Choose a portable download name while leaving the stored ID and PNG intact."""
+    stem = re.sub(r'[\\/:*?"<>|\x00-\x1f]', '_', name).strip(' .')
+    stem = re.sub(r'\.png$', '', stem, flags=re.I).strip(' .') or 'Layer'
+    if re.match(r'^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)', stem, re.I):
+        stem = '_' + stem
+    stem = stem.encode('utf-8')[:230].decode('utf-8', 'ignore')
+    result = stem + '.png'
+    number = 1
+    while result.casefold() in used:
+        number += 1
+        result = f'{stem}-{number}.png'
+    used.add(result.casefold())
+    return result
+
+
 def get(library, key, *, paths=False):
     with library.connect() as db:
         panel = one(db, "SELECT * FROM ui_panels WHERE id=?", (key,))
@@ -90,8 +106,11 @@ def get(library, key, *, paths=False):
     panel.pop("owner")
     panel.pop("run")
     panel["parts"] = []
+    names = set()
     for row in parts:
         part = {"id": row["id"], "order": row["seq"], **json.loads(row["spec"])}
+        if part["role"] != "label":
+            part["filename"] = png_filename(part["name"], names)
         if row["art"]:
             part.update(json.loads(row["art"]))
             path = asset_path(library, row)

@@ -125,6 +125,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_bytes(panels.source_bytes(library, panel), content_type)
             case "part":
                 return self.send_bytes(panels.asset_bytes(library, key), "image/png")
+            case "psd":
+                with self.server.export_slot:
+                    return self.send_bytes(toolkit.photoshop(library, key), "image/vnd.adobe.photoshop",
+                                           filename=f"UI-{key}.psd")
             case "toolkit":
                 with self.server.export_slot:
                     return self.send_bytes(toolkit.bundle(library, key), "application/zip", filename=f"UI-{key}.zip")
