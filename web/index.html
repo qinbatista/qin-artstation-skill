@@ -9,9 +9,15 @@
 <script type="module" src="/app.js"></script>
 </head>
 <body>
-<header>
-  <a href="/" class="brand"><img src="/mark.svg" width="33" height="33" alt="">Qin Artstation</a>
-  <div class="destinations"><a href="/" aria-current="page">画风库</a><a href="/panels">UI 拆图</a></div>
+<header class="toolbar">
+  <a href="/" class="brand" aria-label="Qin Artstation"><img src="/mark.svg" width="28" height="28" alt=""></a>
+  <nav class="destinations" aria-label="工作区"><a href="/" aria-current="page">画风库</a><a href="/panels">UI 拆图</a></nav>
+  <div class="picker" id="collection" hidden>
+    <select id="styles" aria-label="画风集合"></select>
+    <button id="create" class="square" title="新建画风" aria-label="新建画风"><span data-icon="plus"></span></button>
+    <button id="editStyle" class="plain square" title="编辑画风" aria-label="编辑画风"><span data-icon="edit"></span></button>
+    <button id="copyStyle" class="plain" title="复制集合 ID" aria-label="复制集合 ID"><span></span><span data-icon="copy"></span></button>
+  </div>
   <div class="actions">
     <small id="offline" role="status" hidden>已断开</small>
     <button id="storage" class="plain square" aria-label="存储位置" title="存储位置"><span data-icon="folder"></span></button>
@@ -19,52 +25,16 @@
   </div>
 </header>
 <main id="welcome" hidden>
-  <section>
-    <svg class="art" role="img" aria-label="叠放的三张画风色卡" viewBox="0 0 380 244">
-      <defs>
-        <clipPath id="clip"><rect width="142" height="132" rx="6"/></clipPath>
-        <g id="star"><path d="M0 -12 Q1 -1 10 0 Q1 1 0 12 Q-1 1 -10 0 Q-1 -1 0 -12" /></g>
-        <g id="paper"><rect x="-9" y="-9" width="160" height="169" rx="12" stroke="#201e1d" stroke-width="2" fill="white"/></g>
-        <linearGradient id="sunset" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ff7647"/><stop offset="1" stop-color="#ffda98"/></linearGradient>
-        <pattern id="checker" width="33" height="33" patternUnits="userSpaceOnUse"><path fill="#6e61c4" d="M0 0h16.5v16.5H0zM16.5 16.5H33V33H16.5z"/></pattern>
-      </defs>
-      <g transform="translate(53 60) rotate(-17 71 75)">
-        <use href="#paper"/><rect width="142" height="132" rx="6" fill="#c6c1ff"/><rect width="142" height="132" rx="6" fill="url(#checker)"/>
-        <path d="M32 142h81" stroke="#e0dfe4" stroke-width="6" stroke-linecap="round"/>
-      </g>
-      <g transform="translate(185 49) rotate(15 71 75)">
-        <use href="#paper"/><g clip-path="url(#clip)"><rect width="142" height="132" fill="#a5dacb"/>
-        <path fill="#135e53" d="M104 -8 106 36 137 3 117 42 161 26 122 55 169 61 122 68 160 97 117 80 137 119 106 86 104 132 96 86 67 121 86 79 40 97 79 68 32 61 80 54 39 26 86 42 66 1 96 36Z"/>
-        <circle cx="101" cy="61" r="14" fill="#d8f9ad"/></g><path d="M20 145h76" stroke="#e0dfe4" stroke-width="6" stroke-linecap="round"/>
-      </g>
-      <g transform="translate(118 32) rotate(-2 71 75)">
-        <use href="#paper"/>
-        <g clip-path="url(#clip)">
-          <rect width="142" height="132" fill="url(#sunset)"/>
-          <circle cx="95" cy="46" r="25" fill="#fff3c3"/>
-          <path d="M-5 76 22 55 34 60 50 49 74 69 97 75 150 38 V133 H-8" fill="#dc5543"/>
-          <path d="M-3 64 25 74 58 85 93 70 112 72 150 52V135H-5" fill="#853e54"/>
-          <path d="M-2 74Q16 76 33 87T63 97L123 82 146 70V136H-3" fill="#423454"/>
-          <path d="M60 93Q89 91 84 96T57 106Q48 110 91 111T130 137H85Q91 126 53 119T53 102Q86 95 60 93" fill="#ffc38c"/>
-          <path d="M-6 85 24 100 43 123 67 137H-6 M147 84 128 92 109 112 147 130" fill="#22223b"/>
-          <path d="M22 31l5 3 5-4m9-5 4 2 4-3" fill="none" stroke="#672d37" stroke-width="1.6" stroke-linecap="round"/>
-        </g>
-        <rect y="141" width="42" height="9" rx="3" fill="#ff8049"/><rect x="47" y="141" width="28" height="9" rx="3" fill="#ffc385"/><rect x="80" y="141" width="28" height="9" rx="3" fill="#ba4854"/><rect x="113" y="141" width="29" height="9" rx="3" fill="#332745"/>
-      </g>
-      <use href="#star" x="64" y="33"/><use href="#star" x="337" y="38" fill="#fc6138"/><use href="#star" transform="translate(362 158) scale(.65)"/>
-    </svg>
+  <section class="glass">
+    <div class="cards" aria-hidden="true"><span></span></div>
     <form id="first"><input id="firstName" aria-label="画风名称" required maxlength="80" placeholder="画风名称" autocomplete="off"><button class="primary"><span data-icon="plus"></span>创建画风</button></form>
     <div class="examples"><button>UI 画风</button><button>游戏素材画风</button><button>科技画风</button></div>
   </section>
 </main>
 <main id="workspace" hidden>
-  <aside>
-    <div class="line"><h2>集合 <span id="count"></span></h2><button class="square" id="create" title="新建画风" aria-label="新建画风"><span data-icon="plus"></span></button></div>
-    <nav id="styles" aria-label="画风集合"></nav>
-  </aside>
   <article id="detail"></article>
 </main>
-<dialog id="modal"></dialog>
+<dialog id="modal" aria-labelledby="modalTitle"></dialog>
 <div id="toast" role="status" aria-live="polite" hidden></div>
 <div id="drop" hidden>松开以添加参考图</div>
 </body>

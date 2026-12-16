@@ -10,9 +10,7 @@ const glyphs = {
   history: 'M3 4v5h5M3.4 9A9 9 0 1 1 4 16M12 7v5l3 2',
   spark: 'M10 5q1 8 8 8-7 1-8 9-1-8-8-9 7 0 8-8ZM18 2v6M15 5h6',
   split: 'M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z',
-  upload: 'M12 16V3M7 8l5-5 5 5M4 15v5h16v-5',
   download: 'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4',
-  layers: 'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
   review: 'M3 4h18v13H9l-5 4v-4H3zM7 10l3 3 6-6',
 }
 function icon(name) {
@@ -55,7 +53,7 @@ async function api(action, body) {
 function popup(title, content, kind='') {
   document.body.append($('#toast'))
   modal.className = kind
-  modal.innerHTML = `<div class="line dialogTitle"><h2>${esc(title)}</h2><button aria-label="关闭" class="plain square close">${icon('close')}</button></div>${content}`
+  modal.innerHTML = `<div class="line dialogTitle"><h2 id="modalTitle">${esc(title)}</h2><button aria-label="关闭" class="plain square close">${icon('close')}</button></div>${content}`
   $('.close').onclick = () => modal.close()
   if (!modal.open) modal.showModal()
 }
@@ -190,17 +188,13 @@ function render() {
     return card(image)
   }).join('')
   $('#detail').innerHTML = `
-    <div class="line heading"><div class="name"><h1>${esc(style.name)}</h1>
-      <button data-action="id" class="plain id" title="复制集合 ID">ID ${style.id} ${icon('copy')}</button></div>
-      <div class="actions"><button data-action="edit" class="plain square" title="编辑画风" aria-label="编辑画风">${icon('edit')}</button>
+    <section class="glass"><div class="line"><h2>参考图 <span>${enabled.length}</span></h2>
+      <div class="actions">${refs.length > enabled.length ? '<button class="plain" data-action="toggle">' + (showDisabled ? '隐藏停用' : '查看停用') + '</button>' : ''}
       ${style.reviews.length ? `<button data-action="history" class="plain square" title="审查记录 · ${style.reviews.length}" aria-label="审查记录">${icon('history')}</button>` : ''}
       <button data-action="review">${icon('review')}AI 审查</button></div></div>
-    <section><div class="line"><h2>参考图 <span>${enabled.length}</span></h2>
-      <div class="actions">${refs.length > enabled.length ? '<button class="plain" data-action="toggle">' + (showDisabled ? '隐藏停用' : '查看停用') + '</button>' : ''}
-      ${selected.length ? `<button data-action="upload">${icon('upload')}添加图片</button>` : ''}</div></div>
       <div class="grid sources ${galleryShape(selected)}">${selected.map(card).join('')}
-      ${selected.length ? '' : `<button data-action="upload" class="dropbox full" title="PNG、JPG、WebP · 最大 32 MB">${icon('plus')}添加参考图</button>`}</div></section>
-    <section><div class="line"><h2>图集 <span>${outputs.size}</span></h2>
+      <button data-action="upload" class="dropbox" title="PNG、JPG、WebP · 最大 32 MB">${icon('plus')}添加参考图</button></div></section>
+    <section class="glass"><div class="line"><h2>图集 <span>${outputs.size}</span></h2>
       <button class="primary" data-action="generate">${icon('spark')}生成新图</button></div>
       ${gallery ? `<div class="grid results ${galleryShape([...outputs.values()])}">` + gallery + '</div>' : ''}</section>`
 }
@@ -215,16 +209,27 @@ async function refresh(force=false) {
   settings = data
   $('#welcome').hidden = !!id
   $('#workspace').hidden = !id
-  if (!id) return
+  $('#collection').hidden = !id
+  if (!id) {
+    style = null
+    return
+  }
   if (id !== style?.id) {
     history.replaceState(null,'','#' + id)
     showDisabled = false
     window.scrollTo(0,0)
   }
-  if (force || changed || id !== style?.id) {
-    $('#count').textContent = data.styles.length
-    $('#styles').innerHTML = data.styles.map(s => `<button data-style="${s.id}" aria-current="${s.id === id}">
-      ${s.cover ? `<img src="/api/thumb/${s.cover}" alt="">` : icon('layers')}<span>${esc(s.name)}</span><small>${s.total}</small></button>`).join('')
+  if (changed) {
+    const names = new Map()
+    for (const s of data.styles) names.set(s.name, (names.get(s.name) || 0) + 1)
+    $('#styles').replaceChildren(...data.styles.map(s =>
+      new Option(names.get(s.name) > 1 ? s.name + ' · ' + s.id : s.name, s.id)))
+  }
+  if (changed || id !== style?.id || force) {
+    $('#styles').value = id
+    $('#styles').title = current.name
+    $('#copyStyle span').textContent = 'ID ' + id
+    $('#copyStyle').title = '复制集合 ID · ' + id
   }
   if (force || JSON.stringify(style) !== JSON.stringify(current)) {
     style = current
@@ -318,21 +323,18 @@ $('#detail').onclick = guard(async event => {
     return refresh()
   }
   switch (d.action) {
-    case 'edit': return editor(style)
     case 'history': return popup('审查记录', style.reviews.map(r =>
       `<p class="notes">v${r.revision}　${esc(r.comment)}</p>`).join(''))
     case 'upload': return choose()
-    case 'id': return copy(style.id)
     case 'generate': return generator()
     case 'toggle': showDisabled = !showDisabled; return render()
     case 'review': return handoff(`请按 skills/artstation/SKILL.md 审查画风集合 ${style.id}。${libraryHint()}查看实际参考图和生成图，给出具体差异和改进建议，记录审查意见。修改画风或替换参考图前先让我确认。`, 'AI 审查画风')
   }
 })
 $('#create').onclick = () => editor()
-$('#styles').onclick = event => {
-  const id = event.target.closest('button')?.dataset.style
-  if (id) select(id)
-}
+$('#editStyle').onclick = () => editor(style)
+$('#copyStyle').onclick = guard(() => copy(style.id))
+$('#styles').onchange = event => select(event.target.value)
 $('#first').onsubmit = guard(async event => {
   event.preventDefault()
   const result = await api('create', {name:$('#firstName').value})
