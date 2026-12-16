@@ -50,7 +50,7 @@ function createScreen(summary) {
 
   function expanded(open) {
     fold.setAttribute('aria-expanded', open)
-    body.hidden = !open
+    body.inert = !open
     if (open && !find('.source').hasAttribute('src')) {
       find('.source').src = '/api/source/' + id
       surface.hidden = false
@@ -61,8 +61,8 @@ function createScreen(summary) {
   try { expanded(sessionStorage.getItem(foldKey) !== 'closed') }
   catch { expanded(true) }
   fold.onclick = () => {
-    expanded(body.hidden)
-    if (!body.hidden) load()
+    expanded(body.inert)
+    if (!body.inert) load()
     else if (location.hash === '#' + id) history.replaceState(null, '', '/panels')
   }
   find('.screenTitle').onclick = event => {
@@ -442,12 +442,14 @@ function createScreen(summary) {
     }
   }
   function sync(next, reveal) {
+    // Reserve the layer column before the first details request can change the zoom.
+    if (!panel) find('.inspector').hidden = !next.total && !active(next.state)
     if (reveal) {
       expanded(true)
       root.scrollIntoView({block:'nearest'})
     }
     state = next.state
-    if (body.hidden || drag || moving) return
+    if (body.inert || drag || moving) return
     if (!panel || reveal || active(next.state) || panel.state !== next.state || panel.revision !== next.revision || panel.parts.length !== next.total) return load()
     updateState()
   }
