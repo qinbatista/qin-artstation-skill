@@ -149,6 +149,9 @@ class Handler(BaseHTTPRequestHandler):
     def change(self, action, key, body):
         library = self.library
         match action:
+            case "handoff":
+                with self.server.export_slot:
+                    return toolkit.handoff(library, key)
             case "fromimage":
                 return panels.from_image(library, key)
             case "startpanel":

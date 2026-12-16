@@ -99,6 +99,23 @@ class PanelTests(unittest.TestCase):
                     self.assertIn(entry["file"], styles)
                     self.assertEqual(archive.read(entry["file"]), self.renderer.assets[entry["order"]])
 
+    def test_game_handoff_matches_zip_and_protects_user_edits(self):
+        self.execute()
+        handoff = toolkit.handoff(self.lib, self.key)
+        self.assertEqual(handoff, toolkit.handoff(self.lib, self.key))
+        folder = Path(handoff["path"])
+        self.assertEqual(Path(handoff["source"]).read_bytes(), self.data)
+        self.assertEqual(folder.parent.parent.name, "temp-splits")
+        with ZipFile(BytesIO(toolkit.bundle(self.lib, self.key))) as archive:
+            for name in archive.namelist():
+                if name != "Panel.psd":
+                    self.assertEqual((folder / name).read_bytes(), archive.read(name))
+        edited = folder / "Panel.uss"
+        edited.write_text("edited by user")
+        with self.assertRaisesRegex(ValueError, "已被修改"):
+            toolkit.handoff(self.lib, self.key)
+        self.assertEqual(edited.read_text(), "edited by user")
+
     def test_pause_resume_and_stale_claim(self):
         token = panels.claim(self.lib, self.key)
         with self.assertRaises(ValueError):

@@ -51,6 +51,7 @@ def parser():
     auto = sub.add_parser("panel-run", help="Send the original to Codex for analysis and complete image generation")
     auto.add_argument("id")
     auto.add_argument("--resume", action="store_true")
+    sub.add_parser("panel-handoff").add_argument("id")
     sub.add_parser("panel-export").add_argument("id")
     split = sub.add_parser("split", help="Legacy sheet utility, separate from UI panels")
     split.add_argument("image")
@@ -110,6 +111,8 @@ def main(args):
             token = panels.claim(library, args.id, args.resume)
             panels.process(library, args.id, token, Codex(library.cache))
             return panels.get(library, args.id, paths=True)
+        case "panel-handoff":
+            return toolkit.handoff(library, args.id)
         case "panel-export":
             data = toolkit.bundle(library, args.id)
             path = library.roots["splits"] / (args.id + ".zip")
