@@ -20,7 +20,7 @@ description: Reconstruct a complete game UI with Codex, inspect independent gene
 - 已经核对整图的情况下，可在面板尚无图层时使用 `panel-run PANEL_ID --plan FILE`。JSON 顶层只包含与面板 `sha` 相同的 `sourceSha256` 和从后到前排列的 `parts`。组件提供 `name`、`role`、`description` 和原图像素坐标 `x/y/w/h`，可指定 `groupPath` 和 `reuseOf`，文字层另填 `text` 和 `color`。此模式跳过重复分析，每张独立素材仍使用整图生成。
 - 每个美术组件用整张 UI 作视觉参考，独立生成完整原生 PNG。保留轮廓、阴影、隐藏区域和透明留白。禁止裁剪原图、用截图切片代替生成、重采样交付原件或把文字烘焙进按钮。
 - 执行中可在网页请求暂停。暂停或失败后停止分派新任务，等已提交的任务返回并保存成功的原件。核对现有原件和提交情况，获准继续后使用 `panel-run PANEL_ID --resume`。已有图层清单时不要再次传入 `--plan`。已登记的原件会被复用，不要自动重付成本。
-- 点「PNG ⇄ PSD」在原图和完整图层预览间切换。拖动滑杆或按方向键逐层拼接，从背景开始，由上到下、同行从左到右，底板先于上方内容出现。向左拖动逐层撤回。预览跳过隐藏和未生成的图层，保留 PSD 的实际叠放顺序。右侧按图层显示缩略图与文件名。未生成的图片只在完整原图缩略图上标记位置。选中图层检查坐标与尺寸，眼睛只控制预览。重绘内容及字体可能有差异，应具体说明。
+- 点「PNG ⇄ PSD」在原图和完整图层预览间切换。拖动滑杆或按方向键逐层拼接，从背景开始，由上到下、同行从左到右，底板先于上方内容出现。向左拖动逐层撤回。预览跳过隐藏和未生成的图层，保留 PSD 的实际叠放顺序。右栏只显示独立图片素材，相同 PNG 按文件摘要合并显示。点击缩略图标出画布中可见的复用位置，点「⋯」下载原始 PNG、复制组件 ID 或切换该素材的预览显隐。点击滑杆右侧的层数查看分组、文字、单层显隐和待生成位置。重绘内容及字体可能有差异，应具体说明。
 - 点面板右上角带下载箭头的「PS」下载分层 PSD，导入的 PSB 保持 PSB 格式。原图单独保留，文字为独立像素层。未完成时默认显示原图，缺少的美术层用具名透明层标记。完成后默认显示拼合结果。下载不会触发生图。
 
 ## Photoshop 图层与布局
@@ -29,7 +29,7 @@ description: Reconstruct a complete game UI with Codex, inspect independent gene
 - 新拆图按画面从底到顶排列。用 `groupPath` 名称数组表示嵌套组，相邻且路径相同的组件归入同组。只有同角色同尺寸的相同素材可用 `reuseOf` 指向已出现的组件名称。每个实例独立定位。
 - 在拆图视图拖动控件，PSD 中同一按钮的图层一起移动。用 `panel-layout PANEL_ID edit.json` 保存时提供当前 `sourceSha256`、`revision`，以及 `move`（组件 id、整数 x 和 y）、`paths`（全部组件 ID 到组路径的映射）或 `offsets`（控件槽位 ID 到相对原始位置的整数位移 [dx, dy]）。传入空的 offsets 对象恢复全部原位。原点在画布左上，单位为原图像素。
 - 图层基线记录所有层，运行时布局只投影可见层。`compositeOnly` 标记复杂效果和多画板文档，保留原件，不作为可直接交接的单屏处理。
-- 在可编辑 PSD 或已完成拆图的右下角点「＋」添加 PNG，也可拖到该面板。整图居中，超出画布时等比缩小显示。原件保存在面板素材目录。选中新增层可从布局移除，原件仍保留。页面底部的「＋」始终新建面板。
+- 在可编辑 PSD 或已完成拆图中点层数，选择「添加 PNG」，也可直接拖到该面板。整图居中，超出画布时等比缩小显示。原件保存在面板素材目录。从素材的「⋯」或完整图层列表移除新增层，原件仍保留。页面底部的「＋」始终新建面板。
 - `panel-inspect PANEL_ID` 输出[图层基线](schemas/layers.schema.json)。用 [changes.json](schemas/changes.schema.json) 指定原图及布局摘要、目标层和同目录下的独立 PNG，执行 `panel-patch PANEL_ID changes.json` 新建修订面板。操作集合成员时两个命令都带 `--member MEMBER_ID`。同名图层用层级槽位 ID 区分。基线失效先重新读取。
 - `panel-pack ID [ID ...]` 按顺序输出[集合清单](schemas/collection.schema.json)、每个面板的原件、PSD 或 PSB、图层基线、[布局](schemas/layout.schema.json)及按摘要复用的完整素材。用 `panel-verify ZIP` 读回。逐项核对 pendingProviderComponents 和 partial，未完成的图层不能视为成品。
 

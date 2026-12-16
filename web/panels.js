@@ -5,6 +5,18 @@ const labels = {background:'背景',panel:'面板',button:'按钮',icon:'图标'
 function position(node, rect) {
   Object.assign(node.style, {left:rect.x+'px', top:rect.y+'px', width:rect.w+'px', height:rect.h+'px'})
 }
+
+function placePopup(menu, button) {
+  const rect = button.getBoundingClientRect()
+  const above = rect.top > innerHeight - rect.bottom
+  const room = above ? rect.top : innerHeight - rect.bottom
+  const width = parseFloat(getComputedStyle(menu).width)
+  menu.style.right = Math.max(8, innerWidth - Math.max(width+8, rect.right)) + 'px'
+  menu.style.top = above ? 'auto' : rect.bottom+5+'px'
+  menu.style.bottom = above ? innerHeight-rect.top+5+'px' : 'auto'
+  menu.style.maxHeight = Math.max(0, Math.min(480, room-13))+'px'
+}
+
 const screens = new Map()
 const picker = $('#pick')
 const list = $('#screens')
@@ -38,12 +50,23 @@ function createScreen(summary) {
   const addLayer = find('.addLayer'), layerFiles = find('.layerFiles')
   const range = find('.steps input'), compare = find('.compare')
   const source = find('.source'), assembly = find('.assembly'), count = find('.layerCount')
+  const tray = find('.inspector'), outlines = find('.outlines'), assetMenu = find('.assetMenu')
+  const layerList = find('.layerList'), layerPopup = find('.layerPopup')
+  layerPopup.id = 'layers-' + id
+  assetMenu.id = 'assets-' + id
+  layerList.setAttribute('popovertarget', layerPopup.id)
+  layerPopup.onbeforetoggle = event => {
+    if (event.newState !== 'open') return
+    placePopup(layerPopup, layerList)
+    drawTree()
+  }
   const originalFormat = ['psd','psb'].includes(summary.ext) ? 'PNG' : summary.ext.toUpperCase()
   const layerFormat = summary.ext === 'psb' ? 'PSB' : 'PSD'
   find('.originalFormat').textContent = originalFormat
   find('.layerFormat').textContent = layerFormat
   compare.setAttribute('aria-label', `对比 ${originalFormat} 原图与 ${layerFormat} 图层`)
-  const images = new Map()
+  const images = new Map(), materials = new Map()
+  let groupSelected = false
   let steps = [], showingLayers = false, limit = null
   const foldKey = 'artstation.fold.ui.' + id
   const hidden = new Set(), collapsed = new Set()
@@ -67,6 +90,10 @@ function createScreen(summary) {
   }
 
   function expanded(open) {
+    if (!open) {
+      if (assetMenu.matches(':popover-open')) assetMenu.hidePopover()
+      if (layerPopup.matches(':popover-open')) layerPopup.hidePopover()
+    }
     fold.setAttribute('aria-expanded', open)
     body.inert = !open
     if (open && !source.hasAttribute('src')) {
@@ -107,7 +134,9 @@ function createScreen(summary) {
   viewport.onkeydown = event => { if (event.key === 'Enter') toggleZoom() }
 
   function updateOutline() {
-    find('.outline').hidden = !showingLayers || !images.has(selected) || images.get(selected).hidden
+    for (const outline of outlines.children) {
+      outline.hidden = !showingLayers || images.get(outline.dataset.part)?.hidden !== false
+    }
   }
   function display() {
     const total = steps.length
@@ -125,7 +154,8 @@ function createScreen(summary) {
     range.value = Math.max(1, shown)
     const progress = total > 1 ? (range.valueAsNumber-1)/(total-1) : Number(shown > 0)
     range.style.setProperty('--progress', progress*100 + '%')
-    count.textContent = showingLayers ? `${shown} / ${total} 层` : `共 ${total} 层`
+    count.textContent = showingLayers ? `${shown}/${total} 层` : `共 ${total} 层`
+    layerList.setAttribute('aria-label', '查看图层 · ' + count.textContent)
     range.title = shown ? `第 ${shown} 层 · ${steps[shown-1].alt}` : '从背景开始逐层拼接'
     range.setAttribute('aria-valuetext', shown ? `${count.textContent}，${steps[shown-1].alt}` : range.title)
     updateOutline()
@@ -195,7 +225,9 @@ function createScreen(summary) {
         <span class="thumbbox" aria-hidden="true">${thumb}</span>
         <span class="partName">${esc(filename)}</span>
         ${label ? '<span class="typeBadge" aria-hidden="true">T</span>' : ''}
-      </button></div>`
+      </button>
+      ${part.addition ? `<button class="plain square" data-remove-layer="${part.id}" title="移除新增图层" aria-label="移除 ${esc(filename)}">${icon('trash')}</button>` : ''}
+      </div>`
   }
 
   function drawTree() {
@@ -221,23 +253,93 @@ function createScreen(summary) {
   }
   function inspect() {
     const part = panel.parts.find(p => p.id === selected)
-    const info = find('.selection')
-    info.hidden = !part
+    const group = materials.get(part?.sha)
+    const marked = groupSelected && group ? group : part ? [part] : []
+    outlines.replaceChildren()
+    for (const item of marked) {
+      const outline = document.createElement('div')
+      outline.className = 'outline'
+      outline.dataset.part = item.id
+      position(outline, bounds(item))
+      outlines.append(outline)
+    }
     updateOutline()
+    for (const tile of tray.querySelectorAll('[data-material]')) {
+      tile.setAttribute('aria-pressed', tile.dataset.material === part?.sha)
+      tile.classList.toggle('muted', materials.get(tile.dataset.material).every(p => hidden.has(p.id)))
+    }
     root.querySelectorAll('[data-select]').forEach(el => el.setAttribute('aria-pressed', el.dataset.select === selected))
-    if (!part) return
-    position(find('.outline'),part)
-    const label = part.role === 'label'
-    info.innerHTML = `<div class="line"><b>${esc(part.filename || part.name)}</b>
-      <button class="plain square" data-copy-part title="复制组件 ID · ${part.id}" aria-label="复制组件 ID">${icon('copy')}</button>
-      ${part.available ? `<a href="/api/part/${part.id}" download="${esc(part.filename)}">${icon('download')}PNG</a>` : ''}
-      ${part.addition ? `<button class="plain square" data-remove title="移除新增图层" aria-label="移除新增图层">${icon('close')}</button>` : ''}</div>
-      <dl><dt>位置</dt><dd>X ${part.x}　Y ${part.y}</dd>
-      <dt>原图范围</dt><dd>${part.w} × ${part.h} px</dd>
-      <dt>${label ? '文字' : '素材尺寸'}</dt><dd>${label ? esc(part.text) : part.native ? part.native.join(' × ') + ' px' : '待生成'}</dd></dl>`
-    find('[data-copy-part]').onclick = () => copy(part.id)
-    if (part.addition) find('[data-remove]').onclick = () => changeLayers([], part.id)
   }
+
+  // The tray represents files. Placement, visibility and stacking still belong to individual layers.
+  function drawMaterials() {
+    if (assetMenu.matches(':popover-open')) assetMenu.hidePopover()
+    materials.clear()
+    const textLayers = new Set(panel.tree.filter(row => row.kind === 'type').map(row => row.partId))
+    for (const part of panel.parts) {
+      if (!part.available || !part.alpha || part.role === 'label' || textLayers.has(part.id)) continue
+      if (panel.document && !part.order && !part.visible && part.role === 'background' &&
+          ['原图','原图参考'].includes(part.name)) continue
+      if (!materials.has(part.sha)) materials.set(part.sha, [])
+      materials.get(part.sha).push(part)
+    }
+    const scroll = tray.scrollTop
+    tray.innerHTML = Array.from(materials.values(), group => {
+      const [part] = group
+      // Imported channels are already loaded at their native size by the canvas.
+      const native = (panel.document && !part.addition) || Math.max(...part.native) <= 256
+      const src = (native ? '/api/part/' : '/api/partthumb/') + part.id
+      const name = esc(part.filename)
+      return `<div class="material">
+        <button class="asset" data-material="${part.sha}" title="${name}" aria-label="${name}">
+          <img src="${src}" alt="" draggable="false" loading="lazy" decoding="async" fetchpriority="low">
+        </button>
+        <button class="assetMore" data-more="${part.sha}" popovertarget="${assetMenu.id}"
+          aria-label="${name} 的更多操作">${icon('more')}</button>
+      </div>`
+    }).join('')
+    tray.scrollTop = scroll
+    inspect()
+  }
+  function locate(part, group = false) {
+    const targets = group ? materials.get(part.sha) : [part]
+    const visible = targets.filter(p => images.has(p.id) && !hidden.has(p.id))
+    if (visible.length) {
+      showingLayers = true
+      if (limit !== null && visible.every(p => images.get(p.id).hidden)) limit = null
+      display()
+    }
+    selected = part.id
+    groupSelected = group
+    inspect()
+  }
+  tray.onclick = event => {
+    const button = event.target.closest('button')
+    if (!button) return
+    const group = materials.get(button.dataset.material || button.dataset.more)
+    if (button.dataset.material) {
+      if (showingLayers && groupSelected && group.some(p => p.id === selected)) select(null)
+      else locate(group[0], true)
+      return
+    }
+    const part = group.find(p => p.id === selected) || group[0]
+    const muted = group.every(p => hidden.has(p.id))
+    assetMenu.innerHTML = `
+      <a href="/api/part/${part.id}" download="${esc(part.filename)}">${icon('download')}下载 PNG</a>
+      <button data-copy-part>${icon('copy')}复制组件 ID</button>
+      ${images.has(part.id) ? `<button data-visibility>${icon(muted?'visible':'hidden')}${muted?'显示':'隐藏'}素材</button>` : ''}
+      ${part.addition ? `<button class="delete" data-remove>${icon('trash')}移除新增图层</button>` : ''}`
+    assetMenu.onclick = e => {
+      const action = e.target.closest('button, a')
+      if (!action) return
+      assetMenu.hidePopover()
+      if (action.hasAttribute('data-copy-part')) copy(part.id)
+      if (action.hasAttribute('data-remove')) changeLayers([], part.id)
+      if (action.hasAttribute('data-visibility')) setVisibility(group, muted)
+    }
+    placePopup(assetMenu, button)
+  }
+
   function drawParts() {
     assembly.replaceChildren()
     images.clear()
@@ -260,34 +362,50 @@ function createScreen(summary) {
       images.set(part.id, el)
       assembly.append(el)
     }
-    drawTree()
+    drawMaterials()
+    if (layerPopup.matches(':popover-open')) drawTree()
     updateSteps()
+  }
+
+  function setVisibility(parts, visible) {
+    for (const part of parts) {
+      if (visible) hidden.delete(part.id)
+      else hidden.add(part.id)
+      if (images.has(part.id)) images.get(part.id).hidden = !visible
+    }
+    showingLayers = true
+    updateSteps()
+    inspect()
   }
   find('.items').onclick = event => {
     const b = event.target.closest('button')
     if (!b) return
-    if (b.dataset.folder) {
+    if (b.dataset.removeLayer) {
+      layerPopup.hidePopover()
+      changeLayers([], b.dataset.removeLayer)
+    } else if (b.dataset.folder) {
       const key = b.dataset.folder
       if (collapsed.has(key)) collapsed.delete(key)
       else collapsed.add(key)
       drawTree()
     } else if (b.dataset.select) {
-      selected = selected === b.dataset.select ? null : b.dataset.select
-      inspect()
+      if (selected === b.dataset.select && !groupSelected) select(null)
+      else locate(panel.parts.find(p => p.id === b.dataset.select))
+      layerPopup.hidePopover()
     } else {
       const id = b.dataset.toggle
-      if (hidden.has(id)) hidden.delete(id)
-      else hidden.add(id)
       const part = panel.parts.find(p => p.id === id)
+      setVisibility([part], hidden.has(id))
       const muted = hidden.has(id)
       b.closest('.row').classList.toggle('muted', muted)
       b.innerHTML = icon(muted ? 'hidden' : 'visible')
       b.setAttribute('aria-label', (muted ? '显示' : '隐藏') + (part.filename || part.name))
-      if (images.has(id)) images.get(id).hidden = muted
-      showingLayers = true
-      updateSteps()
-      inspect()
     }
+  }
+  function bounds(part) {
+    if (!panel.document || part.addition || !part.alpha) return part
+    const [left,top,right,bottom] = part.alpha
+    return {x:part.x+left, y:part.y+top, w:right-left, h:bottom-top}
   }
   function hit(event) {
     if (!showingLayers) return
@@ -295,25 +413,20 @@ function createScreen(summary) {
     const x = (event.clientX-rect.left)*panel.width/rect.width, y=(event.clientY-rect.top)*panel.height/rect.height
     return [...panel.parts].reverse().find(p => {
       if (!images.has(p.id) || images.get(p.id).hidden) return false
-      let {x:left,y:top,w,h} = p
-      if (panel.document && !p.addition && p.alpha) {
-        left += p.alpha[0]; top += p.alpha[1]
-        w = p.alpha[2]-p.alpha[0]; h = p.alpha[3]-p.alpha[1]
-      }
+      const {x:left,y:top,w,h} = bounds(p)
       return x>=left && y>=top && x<left+w && y<top+h
     })
   }
   function select(target) {
     selected = target?.id
-    if (selected && !find('[data-select="'+selected+'"]')) {
-      let folder = target.parentId
-      while (folder) {
-        collapsed.delete(folder)
-        folder = panel.tree.find(row=>row.id===folder)?.parentId
-      }
-      drawTree()
-    } else inspect()
-    if (selected) find('[data-select="'+selected+'"]')?.scrollIntoView({block:'nearest'})
+    groupSelected = false
+    inspect()
+    const tile = tray.querySelector('[aria-pressed=true]')
+    if (tile) {
+      const box = tile.getBoundingClientRect(), area = tray.getBoundingClientRect()
+      if (box.top < area.top) tray.scrollTop += box.top-area.top-8
+      else if (box.bottom > area.bottom) tray.scrollTop += box.bottom-area.bottom+8
+    }
   }
   sheet.onclick = event => {
     if (panel && !suppressClick) select(hit(event))
@@ -337,7 +450,7 @@ function createScreen(summary) {
     for (const item of panel.parts) {
       if (item.controlId === part.controlId && images.has(item.id)) images.get(item.id).style.translate = dx+'px '+dy+'px'
     }
-    find('.outline').hidden = true
+    for (const outline of outlines.children) outline.hidden = true
   }
   sheet.onpointercancel = () => { drag = null; drawParts() }
   sheet.onpointerup = async event => {
@@ -383,7 +496,10 @@ function createScreen(summary) {
       select(panel.parts.find(p => p.id === selected))
     }
   }
-  addLayer.onclick = () => layerFiles.click()
+  addLayer.onclick = () => {
+    layerPopup.hidePopover()
+    layerFiles.click()
+  }
   layerFiles.onchange = () => {
     const files = Array.from(layerFiles.files)
     layerFiles.value = ''
@@ -417,7 +533,8 @@ function createScreen(summary) {
       find('.message').textContent = panel.state === 'generating' ? `素材 ${done} / ${art.length}` : ''
     }
     find('.layerActions').hidden = !['ready','document'].includes(panel.state) || panel.compositeOnly
-    find('.inspector').hidden = !processing && !panel.tree.length && find('.layerActions').hidden
+    tray.hidden = !materials.size
+    layerList.disabled = !panel.tree.length && find('.layerActions').hidden
     handoff.disabled = busy || missing
     if (missing) find('.items').title = '临时素材已清理，请恢复原件。'
     else if (panel.state === 'failed') find('.items').title = panel.error || '生成中断'

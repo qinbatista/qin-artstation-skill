@@ -53,7 +53,7 @@
         {"id":"pack","file":"artstation/exchange.py","symbol":"collection","anchor":"def collection(library, ids):","summary":"Package independent layout instances and verify each source and PSD."},
         {"id":"photoshop","file":"artstation/toolkit.py","symbol":"photoshop","anchor":"def photoshop(library, key):","summary":"Download one PSD with the reference, placed layers, raster labels and transparent pending slots."},
         {"id":"handoff","file":"artstation/toolkit.py","symbol":"resources","anchor":"def resources(library, key):","summary":"Share verified PNGs and UI Toolkit assets across both delivery routes."},
-        {"id":"canvas","file":"web/panels.js","symbol":"createScreen","anchor":"function createScreen(summary) {","summary":"Bind a collapsible UI image, original-pixel canvas and component list to one panel ID."},
+        {"id":"canvas","file":"web/panels.js","symbol":"createScreen","anchor":"function createScreen(summary) {","summary":"Bind the canvas, distinct PNG grid, per-material actions and on-demand layer tree to one panel ID."},
         {"id":"sheet","file":"artstation/splitting.py","symbol":"split","anchor":"def split(library, image_id, spec, *, preview=False):","summary":"Handle non-UI sprite sheets separately."}
       ]
     },

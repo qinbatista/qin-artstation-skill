@@ -110,6 +110,31 @@ class PanelTests(unittest.TestCase):
                     self.assertEqual(preview.convert("RGBA").tobytes(), pixels.tobytes())
             self.assertEqual(get("part", panel["parts"][0]["id"]), self.renderer.assets[0])
 
+    def test_asset_thumbnail_uses_native_proportions_and_keeps_the_png(self):
+        self.execute()
+        panel = panels.get(self.lib, self.key)
+        original = BytesIO()
+        image = Image.new("RGBA", (512, 256))
+        image.paste("teal", (16, 16, 496, 240))
+        image.save(original, "PNG")
+        request = dict(sourceSha256=panel["sha"], revision=panel["revision"])
+        key = layers.add_png(self.lib, panel, request, "素材", original.getvalue())["id"]
+        with running(Server(self.lib, 0)) as port:
+            http = HTTPConnection("127.0.0.1", port, timeout=5)
+            self.addCleanup(http.close)
+            http.request("GET", "/api/partthumb/" + key)
+            response = http.getresponse()
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.getheader("Content-Type"), "image/png")
+            with Image.open(BytesIO(response.read())) as thumb:
+                self.assertEqual(thumb.size, (256, 128))
+                self.assertEqual(thumb.getpixel((0, 0))[3], 0)
+                self.assertEqual(thumb.getpixel((128, 64)), (0, 128, 128, 255))
+            http.request("GET", "/api/part/" + key)
+            self.assertEqual(http.getresponse().read(), original.getvalue())
+            http.request("GET", "/api/partthumb/" + panel["parts"][-1]["id"])
+            self.assertEqual(http.getresponse().status, 400)
+
     def test_same_name_screens_keep_their_own_components(self):
         other = panels.add(self.lib, fixture("blue"), "商店.png")["id"]
         self.execute()

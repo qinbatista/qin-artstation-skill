@@ -122,9 +122,9 @@ class Handler(BaseHTTPRequestHandler):
 
     do_GET = do_POST = dispatch
 
-    def thumbnail(self, data):
+    def thumbnail(self, data, edge=420):
         image, extension = original(data)
-        image.thumbnail((420, 420), Image.Resampling.LANCZOS)
+        image.thumbnail((edge, edge), Image.Resampling.LANCZOS)
         stream = BytesIO()
         image.save(stream, "PNG")
         return self.send_bytes(stream.getvalue(), "image/png")
@@ -146,6 +146,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_bytes(panels.source_bytes(library, panel), content_type)
             case "part":
                 return self.send_bytes(panels.asset_bytes(library, key), "image/png")
+            case "partthumb":
+                with self.server.image_slots:
+                    return self.thumbnail(panels.asset_bytes(library, key), edge=256)
             case "previewlayer":
                 with self.server.image_slots:
                     return self.send_bytes(toolkit.preview_layer(library, key), "image/png")

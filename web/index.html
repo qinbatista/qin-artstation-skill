@@ -31,7 +31,7 @@
       <section class="board" aria-label="UI 画布">
         <div class="viewport" tabindex="0" aria-label="双击画布或按回车切换原始尺寸">
           <div class="surface" hidden>
-            <div class="sheet"><img class="source" loading="lazy" alt="UI 原图"><div class="assembly"></div><div class="outline" hidden></div></div>
+            <div class="sheet"><img class="source" loading="lazy" alt="UI 原图"><div class="assembly"></div><div class="outlines"></div></div>
           </div>
           <p class="sourceError" hidden>原图不可用</p>
         </div>
@@ -41,24 +41,25 @@
           </button>
           <div class="steps">
             <input type="range" min="1" max="1" step="1" value="1" aria-label="逐层拼接" disabled>
-            <span class="layerCount" aria-hidden="true"></span>
+            <button class="layerList plain" title="查看图层" disabled><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg><span class="layerCount"></span></button>
           </div>
         </div>
-      </section>
-      <section class="inspector" aria-label="图层" hidden>
         <div class="runbox" hidden>
           <button class="pause primary" disabled>本步后暂停</button>
           <p class="message"></p>
           <progress aria-label="生成进度"></progress>
         </div>
-        <div class="items"></div>
-        <div class="selection" hidden></div>
-        <div class="layerActions" hidden>
-          <button class="handoff plain"><span data-icon="copy"></span>复制游戏拼接指令</button>
-          <button class="addLayer square plain" title="添加 PNG 图层" aria-label="添加 PNG 图层"><span data-icon="plus"></span></button>
-          <input class="layerFiles" type="file" accept="image/png" multiple hidden>
+        <div class="layerPopup" role="region" aria-label="图层" popover>
+          <div class="layerActions" hidden>
+            <button class="addLayer plain" title="添加 PNG 图层"><span data-icon="plus"></span>添加 PNG</button>
+            <button class="handoff plain" title="复制游戏拼接指令" aria-label="复制游戏拼接指令"><span data-icon="copy"></span>拼接指令</button>
+            <input class="layerFiles" type="file" accept="image/png" multiple hidden>
+          </div>
+          <div class="items"></div>
         </div>
       </section>
+      <section class="inspector" aria-label="素材" hidden></section>
+      <div class="menu assetMenu" popover></div>
     </div>
   </article>
 </template>
