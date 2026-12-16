@@ -208,7 +208,7 @@ main:not([hidden]) #screens:empty ~ .addPanel::after{content:"添加 UI 原图"}
 .sources:not(.wide,.tall) img{padding:7px}
 .rail:is(.wide,.tall) .thumb{aspect-ratio:var(--ratio);max-height:60dvh}
 .dropbox{width:100%}
-.library .dropbox{font-size:16px;min-height:125px}
+.library .dropbox,:host .dropbox{font-size:16px;min-height:125px}
 .badge{position:absolute;top:6px;left:6px;color:var(--ink);background:var(--deep);padding:2px 7px;border-radius:4px}
 .card [data-split]{position:absolute;right:6px;bottom:6px;background-color:var(--deep);box-shadow:0 1px 8px #0005}
 @media(hover:hover) and (pointer:fine){
@@ -241,7 +241,7 @@ footer{justify-content:flex-end;flex-wrap:wrap;margin-top:18px}
 .fileinfo{margin-top:12px;flex-wrap:wrap}
 .fileinfo strong{overflow-wrap:anywhere;min-width:0}
 #toast{position:fixed;inset:auto 50% 24px auto;transform:translateX(50%);color:var(--ink);background:#121e2af7;border:1px solid var(--edge);padding:10px 16px;box-shadow:var(--shadow);z-index:10;border-radius:7px;width:max-content;max-width:90vw;overflow-wrap:anywhere;pointer-events:none}
-@media(pointer:coarse){:root{--control:42px}}
+@media(pointer:coarse){:root,:host{--control:42px}}
 @media(max-width:820px){
   :root{--blur:blur(16px) saturate(145%)}
   .toolbar{padding-inline:16px;gap:6px}

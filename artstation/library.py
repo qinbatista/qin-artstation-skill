@@ -208,8 +208,10 @@ class Library:
                 db.execute("INSERT INTO reviews VALUES(?,?,?,?)", (style, revision, comment.strip(), int(time.time())))
         return {"id": style, "revision": revision + 1}
 
+    decode_reference = staticmethod(original)
+
     def add(self, style, data, filename, *, job=None, replace=None):
-        image, ext = original(data)
+        image, ext = original(data) if job else self.decode_reference(data)
         kind = "generated" if job else "reference"
         item = dict(id=uid(), style=style, kind=kind, name=clean(filename, 255, True), ext=ext, width=image.width, height=image.height, sha=sha256(data).hexdigest(), created=int(time.time()))
         old = None

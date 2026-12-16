@@ -120,7 +120,7 @@ export function mountGallery(host, adapter) {
   }
 
   function galleryShape(images) {
-    if (!images.length) return ''
+    if (!images.length || images.some(i => !i.width || !i.height)) return ''
     if (images.every(i => i.width >= i.height * 1.55)) return 'wide'
     if (images.every(i => i.width < i.height * .81)) return 'tall'
     return ''
@@ -129,7 +129,7 @@ export function mountGallery(host, adapter) {
     const disabled = !item.active ? '<small class="badge">已停用</small>' : ''
     if (!item.available) return `<div class="missing">文件已清理<small>${esc(item.name)}</small></div>`
     return `<div class="card">
-      <button class="thumb" style="--ratio:${item.width}/${item.height}" data-view="${item.id}" title="${esc(item.name)}" aria-label="预览 ${esc(item.name)}">
+      <button class="thumb" style="--ratio:${item.width || 16}/${item.height || 9}" data-view="${item.id}" title="${esc(item.name)}" aria-label="预览 ${esc(item.name)}">
       <img alt="${esc(item.name)}" src="${esc(item.preview || '/api/thumb/' + item.id)}" loading="lazy">${disabled}</button>
       <button data-split="${item.id}" class="square" title="拆图" aria-label="拆图 ${esc(item.name)}">${icon('split')}</button></div>`
   }
@@ -240,7 +240,7 @@ export function mountGallery(host, adapter) {
       find('.disabledRefs span:last-child').textContent = showDisabled ? '隐藏停用' : '查看停用'
       find('.upload').hidden = !selected.length
       renderStrip(sources, selected,
-        `<button class="dropbox" title="PNG、JPG、WebP · 最大 32 MB">${icon('plus')}添加参考图</button>`)
+        `<button class="dropbox" title="${esc(adapter.formats || 'PNG、JPG、WebP · 最大 32 MB')}">${icon('plus')}添加参考图</button>`)
     }
 
     const renderHistory = guard(async () => {
@@ -336,7 +336,7 @@ export function mountGallery(host, adapter) {
   function choose(id) {
     const input = document.createElement('input')
     input.type = 'file'
-    input.accept = 'image/png,image/jpeg,image/webp'
+    input.accept = adapter.accept || 'image/png,image/jpeg,image/webp'
     input.multiple = true
     input.onchange = guard(() => upload(id, input.files))
     input.click()
@@ -345,12 +345,14 @@ export function mountGallery(host, adapter) {
   function view(current, item) {
     if (!item) throw new Error('图片已变更，请刷新后重试')
     const url = esc(item.url || '/api/file/' + item.id)
-    const credit = item.sourceUrl && /^https?:\/\//.test(item.sourceUrl)
-      ? `<a href="${esc(item.sourceUrl)}" target="_blank" rel="noopener noreferrer">来源 ↗</a>` : ''
+    const credit = [item.sourceUrl, ...(item.alternateSourceUrls || [])]
+      .filter(link => /^https?:\/\//.test(link))
+      .map((link, i) => `<a href="${esc(link)}" target="_blank" rel="noopener noreferrer">来源${i || ''} ↗</a>`).join('')
+    const example = item.kind === 'example'
     const generated = item.kind === 'generated'
     const job = current.jobs.find(j => j.result === item.id)
     const history = current.splits.filter(s => s.image === item.id)
-    popup(generated ? '生成图' : '参考图', `
+    popup(generated ? '生成图' : example ? '示例图' : '参考图', `
       <div class="viewer"><img src="${url}" alt="${esc(item.name)}"></div>
       <div class="line fileinfo"><strong>${esc(item.name)}</strong><small>${item.width} × ${item.height} · ${item.ext.toUpperCase()}</small></div>
       ${job ? `<details><summary>提示词 · ${engines[job.engine]}</summary><p>${esc(job.prompt)}</p></details>` : ''}
@@ -359,6 +361,8 @@ export function mountGallery(host, adapter) {
       <footer>${job?.edit ? '<button id="replace">替换原参考图</button>' : ''}<button id="use">${generated ? '设为参考图' : item.active ? '停用参考图' : '重新启用'}</button>
       ${credit}<a href="${url}" download="${item.id}.${item.ext}">${icon('download')}原图</a>
       <button class="primary" id="slice">${icon('split')}拆图</button></footer>`, 'large')
+    $('#use').hidden = example
+    if (!item.width) $('.fileinfo small').textContent = item.ext.toUpperCase()
     const image = $('.viewer img')
     image.onload = () => {
       $('.fileinfo small').textContent = image.naturalWidth + ' × ' + image.naturalHeight + ' · ' + item.ext.toUpperCase()
