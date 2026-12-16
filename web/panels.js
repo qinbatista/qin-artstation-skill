@@ -1,47 +1,17 @@
-const $ = selector => document.querySelector(selector)
-const glyphs = {
-  plus:'M12 5v14M5 12h14',
-  panel:'M3 4h18v16H3zM3 9h18M15 9v11',
-  fit:'M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5',
-  copy:'M9 9h12v12H9zM5 15H3V3h12v2',
-  spark:'M10 5q1 8 8 8-7 1-8 9-1-8-8-9 7 0 8-8ZM18 2v6M15 5h6',
-  layers:'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
-  download:'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4',
-  visible:'M2 12q10-16 20 0-10 16-20 0M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
-  hidden:'M3 3l18 18M3 12l3-4m3-2c4-2 9 0 13 6l-3 4M3 12q6 9 13 6',
-  label:'M4 7V4h16v3M12 4v16M8 20h8'
-}
-function icon(id) {
-  return `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="${glyphs[id]}"/></svg>`
-}
-document.querySelectorAll('[data-icon]').forEach(el => el.innerHTML = icon(el.dataset.icon))
+import { $, api as request, esc, icon, notify } from './common.js'
+
 const labels = {background:'背景',panel:'面板',button:'按钮',icon:'图标',illustration:'插图',label:'文字'}
 const status = {draft:'未拆图', planning:'识别中', generating:'生成中', ready:'已完成', paused:'已暂停', failed:'需检查'}
-const esc = s => String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const viewport = $('#viewport'), surface = $('#surface'), sheet = $('#sheet')
 const run = $('#run'), output = $('#export'), picker = $('#pick')
 let panel, key, selected, mode = 'source', autoFit = true, version = 0, timer, connected, busy = false
 const hidden = new Set()
 
-function notify(message) {
-  $('#toast').textContent = message
-  $('#toast').hidden = false
-  clearTimeout(timer)
-  timer = setTimeout(() => $('#toast').hidden = true, 5000)
-}
-async function request(route, body) {
-  const options = body === undefined ? {} : {
-    method:'POST', headers:{'X-Studio':'1'}, body:body instanceof File ? body : JSON.stringify(body)
-  }
-  const response = await fetch('/api/' + route, options)
-  if (!response.ok) throw new Error((await response.json()).error || '请求失败')
-  return response.json()
-}
 function position(node, rect) {
   Object.assign(node.style, {left:rect.x+'px', top:rect.y+'px', width:rect.w+'px', height:rect.h+'px'})
 }
 function resize() {
-  if (!panel) return
+  if (!panel || !viewport.clientWidth) return
   const ratio = autoFit ? Math.min((viewport.clientWidth-44)/panel.width, (viewport.clientHeight-44)/panel.height) : 1
   surface.style.width = panel.width * ratio + 'px'
   surface.style.height = panel.height * ratio + 'px'
@@ -192,7 +162,7 @@ function render(next) {
     $('#dropzone').hidden = true
     surface.hidden = false
     $('#source').src = '/api/source/' + panel.id
-    $('#copy').hidden = false
+    $('#copyUI').hidden = false
     $('#fit').disabled = $('#zoom').disabled = false
     sheet.style.width = panel.width+'px'
     sheet.style.height = panel.height+'px'
@@ -202,13 +172,15 @@ function render(next) {
   drawParts()
   updateState()
 }
-async function refresh() {
+export async function refresh() {
+  if ($('#splitter').hidden) return
   const token = ++version
   const data = await request('panels')
-  if (token !== version) return
+  if (token !== version || $('#splitter').hidden) return
   connected = data.codex
   const history = $('#history')
-  const id = data.panels.find(p => p.id === location.hash.slice(1))?.id || data.panels[0]?.id
+  const requested = location.hash.slice(1) || key
+  const id = data.panels.find(p => p.id === requested)?.id || data.panels[0]?.id
   if (!id) return
   const choices = data.panels.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')
   if (history.dataset.signature !== choices) {
@@ -218,38 +190,30 @@ async function refresh() {
   }
   key = id
   const value = await request('panel/'+id)
-  if (token !== version) return
+  if (token !== version || $('#splitter').hidden) return
   history.value = id
-  window.history.replaceState(null,'','#'+id)
+  if (location.hash !== '#' + id) window.history.replaceState(null,'','#'+id)
   render(value)
 }
 $('#history').onchange = event => { location.hash = event.target.value }
-window.onhashchange = () => refresh().catch(e => notify(e.message))
 async function copy(id) {
   try { await navigator.clipboard.writeText(id); notify('已复制 ID') }
   catch { notify('ID　'+id) }
 }
-$('#copy').onclick = () => copy(panel.id)
-async function upload(file) {
+$('#copyUI').onclick = () => copy(panel.id)
+export async function upload(file) {
   if (!file || busy) return
   busy = true
   try {
     if (file.size > 32*1024*1024) throw new Error('单张图片不能超过 32 MB')
     const result = await request('panel?name='+encodeURIComponent(file.name), file)
-    location.hash = result.id
+    key = result.id
+    if (!$('#splitter').hidden) location.hash = key
   } catch (e) { notify(e.message) }
   finally { busy = false; picker.value = '' }
 }
 $('#import').onclick = $('#dropzone').onclick = () => picker.click()
 picker.onchange = () => upload(picker.files[0])
-window.ondragover = event => { event.preventDefault(); viewport.classList.add('over') }
-window.ondragleave = event => { if (!event.relatedTarget) viewport.classList.remove('over') }
-window.ondrop = event => {
-  event.preventDefault()
-  viewport.classList.remove('over')
-  upload(event.dataTransfer.files[0])
-}
-window.onpaste = event => upload(event.clipboardData.files[0])
 run.onclick = async () => {
   if (busy || !panel || key !== panel.id) return
   busy = true
@@ -298,9 +262,6 @@ output.onclick = async () => {
   } catch (e) { notify(e.message) }
   finally { busy = false; updateState() }
 }
-async function poll() {
-  try { await refresh() }
-  catch (e) { notify(e.message) }
-  finally { setTimeout(poll, ['planning','generating'].includes(panel?.state) ? 1400 : 4000) }
+export function pollDelay() {
+  return ['planning','generating'].includes(panel?.state) ? 1400 : 4000
 }
-poll()

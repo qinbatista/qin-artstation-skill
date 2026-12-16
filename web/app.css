@@ -17,6 +17,8 @@
   --checks:repeating-conic-gradient(#223342 0 25%,#192735 0 50%) center / 20px 20px;
   --control:38px;
   --bar:70px;
+  --panel-header:linear-gradient(105deg,#224664e6,#182d49e6);
+  --panel-footer:#081324ce;
   font:14px/1.5 ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
   color:var(--ink);
   background:#07090f;
@@ -56,7 +58,7 @@ body::after {
 }
 @media(prefers-reduced-motion:reduce){body::before,body::after{animation:none}}
 @media(prefers-contrast:more){:root{--glass:#0d1118f5;--deep:#0d1118;--line:#e1efff73;--dim:#dae7f6}}
-body:not(.library) .toolbar,dialog {
+dialog {
   background:var(--glass);
   -webkit-backdrop-filter:var(--blur);
   backdrop-filter:var(--blur);
@@ -102,7 +104,6 @@ h2>span{font-size:13px;color:var(--dim);font-weight:450;font-variant-numeric:tab
 .toolbar {
   height:var(--bar);padding-inline:max(3.6%,50% - 816px);position:relative;z-index:2;
 }
-body:not(.library) .toolbar{border-bottom:1px solid var(--line)}
 .toolbar>.actions{margin-left:auto}
 .destinations{
   display:grid;grid-template-columns:repeat(2,1fr);gap:4px;padding:4px;
@@ -130,14 +131,15 @@ body:not(.library) .toolbar{border-bottom:1px solid var(--line)}
 .menu [data-icon]{color:var(--accent)}
 
 /* Each collection owns its header, references and history. */
-#workspace{width:min(92.8%,1632px);margin:auto;padding-bottom:36px}
+main{width:min(92.8%,1632px);margin:auto}
+#workspace{padding-bottom:36px}
 #collections{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
 .panel{
   overflow:hidden;border:1px solid #85bcf247;border-radius:14px;
   background:#0c1b30d9;box-shadow:0 5px 16px #020b171a;scroll-margin:12px;
 }
 .panel.dragging{outline:2px dashed var(--mint);outline-offset:3px}
-.panelHeader{display:flex;align-items:center;background:linear-gradient(105deg,#224664e6,#182d49e6)}
+.panelHeader{display:flex;align-items:center;background:var(--panel-header)}
 .panelHeader h2{min-width:0}
 .panelHeader .fold,.panelHeader>.square{background:none;border:0;min-height:50px;border-radius:0}
 .panelHeader>.square{width:46px;height:auto;align-self:stretch}
@@ -151,7 +153,7 @@ body:not(.library) .toolbar{border-bottom:1px solid var(--line)}
 .fold[aria-expanded=false] [data-icon]{transform:rotate(-90deg)}
 .copyStyle{flex:none;font:15px ui-monospace,monospace;color:#badcf7;min-height:32px;padding:4px 8px;border-color:transparent;background:#91caff10}
 .library .copyStyle [data-icon],.library .copyStyle svg{width:16px;height:16px}
-.records{margin:0;border-top:1px solid #8ebce02b;background:#081324ce}
+.records{margin:0;border-top:1px solid #8ebce02b;background:var(--panel-footer)}
 .records summary{
   display:flex;align-items:center;gap:9px;min-height:44px;padding:0 14px;
   color:#a7bcd4;font-weight:500;list-style:none;
@@ -245,7 +247,7 @@ footer{justify-content:flex-end;flex-wrap:wrap;margin-top:18px}
   .toolbar>.actions{gap:4px}
   .toolbar>.actions button:not(.square){padding-inline:8px}
   .optional{display:none}
-  #workspace{width:calc(100% - 32px)}
+  main{width:calc(100% - 32px)}
   .strip{--space:12px}
 }
 @media(max-width:625px){
@@ -254,7 +256,7 @@ footer{justify-content:flex-end;flex-wrap:wrap;margin-top:18px}
   .destinations{gap:2px;padding:3px}
   .destinations a{min-width:82px;min-height:40px;font-size:16px;padding:6px 8px}
   h1{font-size:24px}
-  #workspace{width:calc(100% - 24px)}
+  main{width:calc(100% - 24px)}
   .library h2{font-size:18px}
   #collections{gap:12px}
   #create{margin-top:12px}

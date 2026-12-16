@@ -6,14 +6,19 @@
 <title>画风库 · Qin Artstation</title>
 <link rel="icon" href="/mark.svg">
 <link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/panels.css">
 <script type="module" src="/app.js"></script>
 </head>
 <body class="library">
 <header class="toolbar">
   <nav class="destinations" aria-label="工作区"><a href="/" aria-current="page">画风库</a><a href="/panels">UI 拆图</a></nav>
-  <div class="actions">
+  <div id="galleryTools" class="actions" hidden>
     <small id="offline" role="status" hidden>已断开</small>
     <button class="plain square" popovertarget="tools" aria-label="更多操作" title="更多操作"><span data-icon="more"></span></button>
+  </div>
+  <div id="splitTools" class="actions" hidden>
+    <button id="import"><span data-icon="plus"></span>导入 UI</button>
+    <button id="export" disabled class="primary" aria-label="导出 Unity 包"><span data-icon="download"></span>导出<span class="optional"> Unity 包</span></button>
   </div>
   <div id="tools" class="menu" popover>
     <button id="storage"><span data-icon="folder"></span>存储位置</button>
@@ -22,7 +27,45 @@
 </header>
 <main id="workspace" hidden>
   <div id="collections"></div>
-  <button id="create" title="新建画风集合" aria-label="新建画风集合"><span data-icon="plus"></span></button>
+  <button id="create" hidden title="新建画风集合" aria-label="新建画风集合"><span data-icon="plus"></span></button>
+</main>
+<input type="file" accept="image/png,image/jpeg,image/webp" id="pick" hidden>
+<main id="splitter" hidden>
+  <section id="board" class="panel" aria-label="UI 画布">
+    <div class="bar">
+      <div class="file">
+        <span data-icon="panel"></span>
+        <select id="history" aria-label="选择 UI 原图" disabled><option>UI 原图</option></select>
+        <button class="plain square" id="copyUI" title="复制 UI ID" aria-label="复制 UI ID" hidden><span data-icon="copy"></span></button>
+      </div>
+      <div id="modes"><button data-mode="source" aria-pressed="true">原图</button><button data-mode="overlay" disabled>叠加</button><button data-mode="assembly" disabled>拼合</button></div>
+    </div>
+    <div id="viewport">
+      <button id="dropzone" title="PNG、JPG、WebP · 最大 32 MB"><span data-icon="plus"></span>拖入或粘贴 UI 原图</button>
+      <div id="surface" hidden>
+        <div id="sheet"><img id="source" alt="UI 原图"><div id="assembly"></div><div id="outline" hidden></div></div>
+      </div>
+    </div>
+    <div class="bar lower">
+      <small id="dimensions"></small>
+      <label id="mix" hidden><input type="range" min="0" max="100" value="60" aria-label="叠加不透明度"><output>60%</output></label>
+      <div class="actions">
+        <button id="fit" class="plain square" aria-label="适合画布" title="适合画布" disabled><span data-icon="fit"></span></button>
+        <button class="plain" id="zoom" title="原始尺寸" disabled>100%</button>
+      </div>
+    </div>
+  </section>
+  <section id="inspector" class="panel">
+    <div class="line"><h2>组件 <span id="count">0</span></h2><small id="status" role="status">待导入</small></div>
+    <div class="runbox">
+      <button id="run" class="primary" disabled><span data-icon="spark"></span><span id="runText">Codex 自动拆图</span></button>
+      <button id="handoff" hidden><span data-icon="copy"></span>复制游戏拼接指令</button>
+      <p id="message"></p>
+      <progress hidden id="progress" aria-label="生成进度"></progress>
+    </div>
+    <div id="items"></div>
+    <div id="selection" hidden></div>
+  </section>
 </main>
 <template id="collection">
   <article class="panel">

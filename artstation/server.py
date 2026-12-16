@@ -15,7 +15,11 @@ from . import generation, panels, splitting, toolkit
 from .codex_panel import Codex
 from .library import MAX_BYTES, ROOT, original
 
-STATIC = {"/": "index.html", "/app.js": "app.js", "/panels": "panels.html", "/panels.js": "panels.js", "/panels.css": "panels.css", "/app.css": "app.css", "/mark.svg": "mark.svg"}
+STATIC = {
+    "/": "index.html", "/panels": "index.html", "/mark.svg": "mark.svg",
+    "/common.js": "common.js", "/app.js": "app.js", "/panels.js": "panels.js",
+    "/app.css": "app.css", "/panels.css": "panels.css",
+}
 
 
 class Server(ThreadingHTTPServer):

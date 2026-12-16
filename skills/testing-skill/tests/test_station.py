@@ -289,6 +289,23 @@ class StationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 splitting.plan(source, spec)
 
+    def test_workspace_routes_share_one_page(self):
+        with running(Server(self.lib, 0)) as port:
+            http = HTTPConnection("127.0.0.1", port, timeout=3)
+            self.addCleanup(http.close)
+
+            def get(path):
+                http.request("GET", path)
+                response = http.getresponse()
+                self.assertEqual(response.status, 200)
+                return response.read()
+
+            page = get("/")
+            self.assertEqual(get("/panels"), page)
+            self.assertEqual(page.count(b"<nav "), 1)
+            for path in ("/app.js", "/common.js", "/panels.js", "/app.css", "/panels.css"):
+                self.assertTrue(get(path))
+
     def test_loopback_api(self):
         with running(Server(self.lib, 0)) as port:
             http = HTTPConnection("127.0.0.1", port, timeout=3)

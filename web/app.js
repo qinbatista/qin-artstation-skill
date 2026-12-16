@@ -1,40 +1,16 @@
-const $ = selector => document.querySelector(selector)
+import { $, api, esc, icon, notify } from './common.js'
+import * as splitter from './panels.js'
+
 const modal = $('#modal')
-const glyphs = {
-  plus: 'M12 5v14M5 12h14',
-  folder: 'M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 10h18',
-  help: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M9 9a3 3 0 1 1 5 2.3q-2 1.2-2 2.7M12 17h.01',
-  copy: 'M9 9h12v12H9zM5 15H3V3h12v2',
-  close: 'M6 6l12 12M18 6 6 18',
-  edit: 'M4 20l5-1L21 7l-4-4L5 15zM14 6l4 4',
-  history: 'M3 4v5h5M3.4 9A9 9 0 1 1 4 16M12 7v5l3 2',
-  split: 'M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z',
-  chevron: 'M6 9l6 6 6-6',
-  more: 'M5 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2M12 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2M19 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2',
-  eye: 'M2 12q10-16 20 0-10 16-20 0M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
-  image: 'M11 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-6M3 17l5-5 4 4 4-4 4 4M9 8a1 1 0 1 1-2 0 1 1 0 1 1 2 0M18 2v8m-4-4h8',
-  text: 'M4 8V5h16v3M12 5v14m-4 0h8',
-  download: 'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4',
-  review: 'M3 4h18v13H9l-5 4v-4H3zM7 10l3 3 6-6',
-}
-function icon(name) {
-  return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${glyphs[name]}"/></svg>`
-}
+const workspace = $('#workspace')
+const splitView = $('#splitter')
 for (const scope of [document, $('#collection').content]) {
   scope.querySelectorAll('[data-icon]').forEach(el => { el.innerHTML = icon(el.dataset.icon) })
 }
-const esc = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
 const panels = new Map()
-let settings, serial = 0, toastTimer
+let settings, serial = 0
 const engines = {agent:'Codex', pattern:'本地纹样', local:'本机模型'}
 
-function notify(text) {
-  clearTimeout(toastTimer)
-  $('#toast').textContent = text
-  $('#toast').hidden = false
-  if (modal.open) modal.append($('#toast'))
-  toastTimer = setTimeout(() => { $('#toast').hidden = true }, 3300)
-}
 function guard(fn) {
   return async event => {
     const button = event?.target?.closest?.('button') || event?.submitter
@@ -43,17 +19,6 @@ function guard(fn) {
     catch (error) { notify(error.message) }
     finally { if (button) button.disabled = false }
   }
-}
-
-async function api(action, body) {
-  const options = body === undefined ? {} : {
-    method:'POST', headers:{'X-Studio':'1','Content-Type':body instanceof File ? 'application/octet-stream':'application/json'},
-    body:body instanceof File ? body : JSON.stringify(body)
-  }
-  const response = await fetch('/api/' + action, options)
-  const result = await response.json()
-  if (!response.ok) throw new Error(result.error || '操作失败')
-  return result
 }
 
 function popup(title, content, kind='') {
@@ -286,8 +251,8 @@ async function refresh() {
     if (!panels.has(style.id)) panels.set(style.id, createPanel(style.id))
     panels.get(style.id).update(style)
   }
-  $('#workspace').hidden = false
-  if (first) followLink()
+  $('#create').hidden = false
+  if (first && !workspace.hidden) followLink()
 }
 
 async function upload(id, files) {
@@ -304,7 +269,7 @@ async function upload(id, files) {
     } catch (error) { errors.push(file.name + ' ' + error.message) }
   }
   await refresh()
-  if (added) panels.get(id)?.reveal()
+  if (added && !workspace.hidden) panels.get(id)?.reveal()
   const text = '已导入 ' + added + ' 张' + (duplicates ? '，跳过 ' + duplicates + ' 张重复图' : '')
   if (errors.length) popup(text, '<p>' + errors.map(esc).join('<br>') + '</p>')
   else notify(text)
@@ -354,7 +319,7 @@ function view(current, item) {
 }
 async function split(id) {
   const panel = await api('fromimage/' + id, {})
-  location.href = '/panels#' + panel.id
+  navigate('/panels#' + panel.id)
 }
 
 setupMenu($('[popovertarget="tools"]'), $('#tools'))
@@ -374,14 +339,16 @@ function panelAt(event) {
   if (modal.open) return
   const root = event.target.closest?.('.panel')
   if (root) return root
-  if (panels.size === 1) return $('.panel')
+  if (panels.size === 1) return workspace.querySelector('.panel')
 }
 function clearDrop() {
+  $('#viewport').classList.remove('over')
   $('.panel.dragging')?.classList.remove('dragging')
 }
 window.addEventListener('dragover', event => {
   event.preventDefault()
   if (!event.dataTransfer.types.includes('Files')) return
+  if (!splitView.hidden) return $('#viewport').classList.add('over')
   const target = panelAt(event)
   if (target !== $('.panel.dragging')) {
     clearDrop()
@@ -392,6 +359,7 @@ window.addEventListener('dragleave', event => { if (!event.relatedTarget) clearD
 function importFiles(event, files) {
   if (modal.open || !files.length) return
   event.preventDefault()
+  if (!splitView.hidden) return splitter.upload(files[0])
   const target = panelAt(event)
   if (!target) return notify(panels.size ? '请先选中要添加图片的集合' : '请先新建画风集合')
   return upload(target.dataset.style, files)
@@ -402,13 +370,62 @@ window.addEventListener('drop', guard(event => {
   return importFiles(event, event.dataTransfer.files)
 }))
 window.addEventListener('paste', guard(event => importFiles(event, event.clipboardData.files)))
-window.addEventListener('hashchange', followLink)
+
+// Keep both workspaces mounted. Only the visible one receives imports and polls for changes.
+const tabs = document.querySelectorAll('.destinations a')
+const offsets = new Map()
+let active, pollTimer, cycle = 0
+
 async function poll() {
+  const ticket = ++cycle
+  clearTimeout(pollTimer)
   try {
-    await refresh()
+    if (active === splitView) await splitter.refresh()
+    else await refresh()
     $('#offline').hidden = true
-  } catch {
-    $('#offline').hidden = false
-  } finally { setTimeout(poll, 3000) }
+  } catch (error) {
+    if (ticket !== cycle) return
+    if (active === splitView) notify(error.message)
+    else $('#offline').hidden = false
+  } finally {
+    if (ticket === cycle) pollTimer = setTimeout(poll, active === splitView ? splitter.pollDelay() : 3000)
+  }
 }
-poll()
+
+function showWorkspace() {
+  const split = location.pathname === '/panels'
+  const next = split ? splitView : workspace
+  if (next !== active) {
+    if (active) offsets.set(active, window.scrollY)
+    active = next
+    modal.close()
+    clearDrop()
+    $('#toast').hidden = true
+    workspace.hidden = $('#galleryTools').hidden = split
+    splitView.hidden = $('#splitTools').hidden = !split
+    for (const tab of tabs) {
+      if (tab.pathname === location.pathname) {
+        tab.setAttribute('aria-current', 'page')
+        document.title = tab.textContent + ' · Qin Artstation'
+      } else tab.removeAttribute('aria-current')
+    }
+    window.scrollTo(0, offsets.get(active) || 0)
+  }
+  if (!split && settings && location.hash) followLink()
+  poll()
+}
+
+function navigate(path) {
+  history.pushState(null, '', path)
+  showWorkspace()
+}
+for (const tab of tabs) {
+  tab.onclick = event => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    if (tab.pathname !== location.pathname) navigate(tab.pathname)
+  }
+}
+history.scrollRestoration = 'manual'
+window.addEventListener('popstate', showWorkspace)
+showWorkspace()
