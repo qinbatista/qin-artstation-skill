@@ -15,7 +15,7 @@ from PIL import Image
 from psd_tools import PSDImage
 
 import station
-from artstation import panels, toolkit
+from artstation import layers, panels, toolkit
 from artstation.codex_panel import Codex, generated_bytes
 from artstation.library import Library, ROOT
 from artstation.server import Server
@@ -63,6 +63,52 @@ class PanelTests(unittest.TestCase):
 
     def execute(self, resume=False):
         panels.process(self.lib, self.key, panels.claim(self.lib, self.key, resume), self.renderer, workers=1)
+
+    def test_assembly_reveals_rows_without_reordering_the_psd(self):
+        def part(key, x, y, w=30, h=30, role='icon', **extra):
+            return dict(id=key, x=x, y=y, w=w, h=h, role=role, available=True, opacity=255) | extra
+
+        parts = [part("footer", 0, 140), part("board", 0, 35, 140, 100, "panel"),
+                 part("right", 65, 48), part("left", 10, 53), part("title", 0, 10, 120, 20),
+                 part("badge", 60, 6, 16, 12), part("bottom", 55, 95),
+                 part("back", 0, 0, 150, 180, "background"), part("empty", 0, 0, opacity=0),
+                 part("pending", 0, 0, available=False), part("text", 5, 150, 15, 8, "label", available=False)]
+        panel = dict(document=False, compositeOnly=False, parts=parts)
+        before = json.dumps(panel)
+        self.assertEqual(layers.assembly_order(panel),
+                         ["back", "title", "badge", "board", "left", "right", "bottom", "footer", "text"])
+        self.assertEqual(json.dumps(panel), before)
+        self.assertEqual(layers.assembly_order(dict(panel, compositeOnly=True)), [])
+
+    def test_assembly_uses_painted_bounds_for_document_layers(self):
+        parts = [dict(id=name, role="illustration", available=True, opacity=255, x=0, y=0, w=100, h=100,
+                      alpha=box) for name, box in [("low", [8, 80, 26, 98]), ("clear", None),
+                                                  ("high", [60, 2, 90, 26])]]
+        panel = dict(document=True, compositeOnly=False, parts=parts)
+        self.assertEqual(layers.assembly_order(panel), ["high", "low"])
+
+    def test_layer_preview_matches_the_downloaded_psd_including_text(self):
+        self.execute()
+        with running(Server(self.lib, 0)) as port:
+            http = HTTPConnection("127.0.0.1", port, timeout=5)
+            self.addCleanup(http.close)
+
+            def get(action, key):
+                http.request("GET", f"/api/{action}/{key}")
+                response = http.getresponse()
+                self.assertEqual(response.status, 200)
+                return response.read()
+
+            panel = json.loads(get("panel", self.key))
+            document = PSDImage.open(BytesIO(get("psd", self.key)))
+            self.assertEqual(panel["assemblyOrder"], [part["id"] for part in panel["parts"]])
+            self.assertEqual(get("source", self.key), self.data)
+            for i, part in enumerate(panel["parts"], 1):
+                with Image.open(BytesIO(get("previewlayer", part["id"]))) as preview:
+                    pixels = document[i].topil().convert("RGBA")
+                    self.assertEqual(preview.size, pixels.size)
+                    self.assertEqual(preview.convert("RGBA").tobytes(), pixels.tobytes())
+            self.assertEqual(get("part", panel["parts"][0]["id"]), self.renderer.assets[0])
 
     def test_same_name_screens_keep_their_own_components(self):
         other = panels.add(self.lib, fixture("blue"), "商店.png")["id"]
@@ -177,6 +223,9 @@ class PanelTests(unittest.TestCase):
         saved = panels.get(self.lib, self.key)
         self.assertEqual(saved["state"], "paused")
         self.assertTrue(saved["parts"][0]["available"])
+        self.assertEqual(layers.assembly_order(saved), [saved["parts"][i]["id"] for i in (0, 2)])
+        with self.assertRaisesRegex(ValueError, "尚未生成"):
+            toolkit.preview_layer(self.lib, saved["parts"][1]["id"])
         draft = PSDImage.open(BytesIO(toolkit.photoshop(self.lib, self.key)))
         self.assertEqual([layer.name for layer in draft], ["原图", "底层.png", "[待生成] 按钮.png", "文字"])
         self.assertEqual([layer.visible for layer in draft], [True, False, False, False])

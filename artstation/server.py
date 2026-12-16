@@ -135,7 +135,8 @@ class Handler(BaseHTTPRequestHandler):
             case "panels":
                 return self.json(dict(panels=panels.listing(library), codex=bool(self.server.renderer.executable)))
             case "panel":
-                return self.json(panels.get(library, key))
+                panel = panels.get(library, key)
+                return self.json(dict(panel, assemblyOrder=layers.assembly_order(panel)))
             case "source":
                 panel = panels.get(library, key)
                 if panel["document"]:
@@ -145,6 +146,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_bytes(panels.source_bytes(library, panel), content_type)
             case "part":
                 return self.send_bytes(panels.asset_bytes(library, key), "image/png")
+            case "previewlayer":
+                with self.server.image_slots:
+                    return self.send_bytes(toolkit.preview_layer(library, key), "image/png")
             case "psd":
                 with self.server.export_slot:
                     raw = toolkit.photoshop(library, key)

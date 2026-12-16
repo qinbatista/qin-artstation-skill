@@ -11,7 +11,7 @@ from psd_tools.api.layers import Group, PixelLayer
 from psd_tools.constants import Compression
 
 from . import layers, panels, photoshop as ps
-from .library import original
+from .library import one, original
 
 
 def layout(panel):
@@ -105,6 +105,27 @@ def _label(part):
     return image
 
 
+def _layer_pixels(library, part):
+    if part["role"] == "label":
+        return _label(part)
+    return _placed_png(panels.asset_bytes(library, part["id"]), part["frame"])
+
+
+def preview_layer(library, key):
+    """Render the same pixels as the PSD. Layout offsets affect placement only."""
+    with library.connect() as db:
+        row = one(db, "SELECT spec, art FROM ui_parts WHERE id=?", (key,))
+    part = dict(json.loads(row["spec"]), id=key)
+    if row["art"]:
+        part.update(json.loads(row["art"]))
+    elif part["role"] != "label":
+        raise ValueError("图层尚未生成")
+    frame = part.get("frame", part)
+    if frame["w"] * frame["h"] > ps.MAX_PIXELS or max(frame["w"], frame["h"]) > 30000:
+        raise ValueError("组件尺寸超过预览上限")
+    return ps.png(_layer_pixels(library, part))
+
+
 def photoshop(library, key):
     """Export one panel on its original canvas, including work in progress."""
     panel = panels.get(library, key)
@@ -135,11 +156,9 @@ def document_bytes(library, panel):
         total += frame["w"] * frame["h"]
         if total > ps.MAX_LAYER_PIXELS or max(frame["w"], frame["h"]) > 30000:
             raise ValueError("组件尺寸超过 PSD 导出上限")
-        if part["role"] == "label":
-            image, name = _label(part), part["name"]
-        elif part.get("available"):
-            image = _placed_png(panels.asset_bytes(library, part["id"]), frame)
-            name = part["filename"]
+        if part["role"] == "label" or part.get("available"):
+            image = _layer_pixels(library, part)
+            name = part.get("filename", part["name"])
         else:
             # Keep planned bounds without extracting any pixels from the reference.
             image = Image.new("RGBA", (frame["w"], frame["h"]))

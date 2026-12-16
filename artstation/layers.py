@@ -104,6 +104,56 @@ def control_offsets(panel):
             if p["controlId"] and not p.get("addition") and p.get("offset") and any(p["offset"])}
 
 
+def assembly_order(panel):
+    """Return reveal steps only. Keep the PSD's paint order and group tree intact."""
+    if panel["compositeOnly"]:
+        return []
+    backgrounds, items = [], []
+    for part in panel["parts"]:
+        if not part["opacity"] or (part["role"] != "label" and not part.get("available")):
+            continue
+        x, y, w, h = (part[k] for k in ("x", "y", "w", "h"))
+        if panel["document"] and not part.get("addition"):
+            if not part["alpha"]:
+                continue
+            left, top, right, bottom = part["alpha"]
+            x, y, w, h = x+left, y+top, right-left, bottom-top
+        if part["role"] == "background":
+            backgrounds.append(part["id"])
+        else:
+            items.append((part["id"], x, y, w, h))
+
+    # Group near-aligned icons into rows despite small differences in transparent padding.
+    rows = []
+    for item in sorted(items, key=lambda el: el[2]):
+        _, _, y, _, h = item
+        for row in reversed(rows):
+            _, _, top, _, height = row[0]
+            if y - top > h:
+                rows.append([item])
+                break
+            if max(h, height) <= 2*min(h, height) and abs(y+h/2 - top-height/2) <= .35*min(h, height):
+                row.append(item)
+                break
+        else:
+            rows.append([item])
+    order = [item for row in rows for item in sorted(row, key=lambda el: el[1])]
+
+    # A caption or overhanging icon must wait for its plate. Resolve overlapping
+    # layers from front to back so nested controls retain their dependencies.
+    ranks = {item[0]: i for i, item in enumerate(order)}
+    for i in reversed(range(len(items))):
+        key, x, y, w, h = items[i]
+        for base, bx, by, bw, bh in items[:i]:
+            if ranks[base] <= ranks[key]:
+                continue
+            dx = min(x+w, bx+bw) - max(x, bx)
+            dy = min(y+h, by+bh) - max(y, by)
+            if dx > 0 and dy > 0 and 2*dx*dy >= min(w*h, bw*bh):
+                ranks[base] = ranks[key]
+    return backgrounds + [item[0] for item in sorted(items, key=lambda el: ranks[el[0]])]
+
+
 def translate(panel, offsets, part, dx, dy):
     if not part or not part["controlId"] or not all(type(i) is int for i in (dx, dy)):
         raise ValueError("请选择可移动的控件和整数坐标")

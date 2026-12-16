@@ -36,7 +36,15 @@ function createScreen(summary) {
   const viewport = find('.viewport'), surface = find('.surface'), sheet = find('.sheet')
   const pause = find('.pause'), handoff = find('.handoff')
   const addLayer = find('.addLayer'), layerFiles = find('.layerFiles')
-  const range = find('.mix input'), compare = find('.compare')
+  const range = find('.steps input'), compare = find('.compare')
+  const source = find('.source'), assembly = find('.assembly'), count = find('.layerCount')
+  const originalFormat = ['psd','psb'].includes(summary.ext) ? 'PNG' : summary.ext.toUpperCase()
+  const layerFormat = summary.ext === 'psb' ? 'PSB' : 'PSD'
+  find('.originalFormat').textContent = originalFormat
+  find('.layerFormat').textContent = layerFormat
+  compare.setAttribute('aria-label', `对比 ${originalFormat} 原图与 ${layerFormat} 图层`)
+  const images = new Map()
+  let steps = [], showingLayers = false, limit = null
   const foldKey = 'artstation.fold.ui.' + id
   const hidden = new Set(), collapsed = new Set()
   let drag, moving = false, suppressClick = false
@@ -53,7 +61,7 @@ function createScreen(summary) {
   bindIdentity(screenId, {type:'panel', name, id, notify})
   sheet.style.width = width + 'px'
   sheet.style.height = height + 'px'
-  find('.source').onerror = () => {
+  source.onerror = () => {
     surface.hidden = true
     find('.sourceError').hidden = false
   }
@@ -61,8 +69,8 @@ function createScreen(summary) {
   function expanded(open) {
     fold.setAttribute('aria-expanded', open)
     body.inert = !open
-    if (open && !find('.source').hasAttribute('src')) {
-      find('.source').src = '/api/source/' + id
+    if (open && !source.hasAttribute('src')) {
+      source.src = '/api/source/' + id
       surface.hidden = false
     }
     try { sessionStorage.setItem(foldKey, open ? 'open' : 'closed') }
@@ -98,29 +106,61 @@ function createScreen(summary) {
   viewport.ondblclick = toggleZoom
   viewport.onkeydown = event => { if (event.key === 'Enter') toggleZoom() }
 
-  function display() {
-    const amount = range.valueAsNumber
-    const source = find('.source'), assembly = find('.assembly')
-    source.style.opacity = 1 - amount / 100
-    assembly.style.opacity = amount / 100
-    source.hidden = amount === 100
-    assembly.hidden = amount === 0
-    range.disabled = compare.disabled = !panel?.parts.length || panel.compositeOnly
-    if (panel.compositeOnly) compare.title = '复杂效果保留在原始 Photoshop 文档中'
-    range.setAttribute('aria-valuetext', '原图 ' + (100-amount) + '%，拆图 ' + amount + '%')
-    range.style.setProperty('--mix', amount + '%')
-    find('.percent').textContent = amount + '%'
-    if (!panel.compositeOnly) compare.title = amount >= 50 ? '切换到原图' : '切换到拆图'
+  function updateOutline() {
+    find('.outline').hidden = !showingLayers || !images.has(selected) || images.get(selected).hidden
   }
-  range.oninput = display
+  function display() {
+    const total = steps.length
+    const shown = showingLayers ? Math.min(limit ?? total, total) : 0
+    source.hidden = showingLayers
+    assembly.hidden = !showingLayers
+    compare.setAttribute('aria-pressed', showingLayers)
+    compare.title = panel.compositeOnly ? '复杂效果保留在原始 Photoshop 文档中' :
+      showingLayers ? `切换到 ${originalFormat} 原图` : `切换到 ${layerFormat} 图层`
+    if (showingLayers) {
+      for (let i = 0; i < total; i++) {
+        if (steps[i].hidden !== (i >= shown)) steps[i].hidden = i >= shown
+      }
+    }
+    range.value = Math.max(1, shown)
+    const progress = total > 1 ? (range.valueAsNumber-1)/(total-1) : Number(shown > 0)
+    range.style.setProperty('--progress', progress*100 + '%')
+    count.textContent = showingLayers ? `${shown} / ${total} 层` : `共 ${total} 层`
+    range.title = shown ? `第 ${shown} 层 · ${steps[shown-1].alt}` : '从背景开始逐层拼接'
+    range.setAttribute('aria-valuetext', shown ? `${count.textContent}，${steps[shown-1].alt}` : range.title)
+    updateOutline()
+  }
+  function updateSteps() {
+    steps = panel.assemblyOrder.filter(key => !hidden.has(key)).map(key => images.get(key))
+    compare.disabled = !panel.assemblyOrder.length
+    range.disabled = steps.length < 2
+    range.max = Math.max(1, steps.length)
+    if (compare.disabled) showingLayers = false
+    if (limit !== null && limit >= steps.length) limit = null
+    display()
+  }
+  function scrub() {
+    showingLayers = true
+    limit = range.valueAsNumber === steps.length ? null : range.valueAsNumber
+    display()
+  }
+  range.oninput = scrub
+  // Pressing the first tick need not fire an input event.
+  range.onclick = () => { if (!showingLayers) scrub() }
+  range.onkeydown = event => {
+    if (!showingLayers && ['Home','ArrowLeft','ArrowDown','ArrowRight','ArrowUp'].includes(event.key)) {
+      event.preventDefault()
+      scrub()
+    }
+  }
   compare.onclick = () => {
-    range.value = range.valueAsNumber >= 50 ? 0 : 100
+    showingLayers = !showingLayers
+    limit = null
     display()
   }
 
   // A pending PNG has no pixels yet. Mark its location on a miniature of the whole source.
   function drawMaps() {
-    const source = find('.source')
     if (!source.naturalWidth) return
     const scale = 112 / Math.max(width, height)
     for (const canvas of root.querySelectorAll('[data-map]')) {
@@ -140,17 +180,17 @@ function createScreen(summary) {
       ctx.strokeRect(...box)
     }
   }
-  find('.source').onload = drawMaps
+  source.onload = drawMaps
   function layerRow(part, index, depth) {
     const label = part.role === 'label', muted = hidden.has(part.id)
     const filename = part.filename || part.name
     const detail = label ? part.text : part.available ? part.native.join(' × ') :
       part.native ? '文件缺失' : '待生成，缩略图标出原图位置'
     const thumb = label ? `<span class="typeSample">${esc(part.text)}</span>` :
-      part.available ? `<img src="/api/part/${part.id}" alt="" loading="lazy">` :
+      part.available ? `<img src="${images.get(part.id)?.getAttribute('src') || '/api/part/'+part.id}" alt="" loading="lazy">` :
       `<canvas data-map="${index}"></canvas>`
     return `<div class="row ${muted ? 'muted' : ''}" style="--depth:${depth}" data-kind="${part.role}">
-      <button data-toggle="${part.id}" ${panel.compositeOnly?'disabled':''} aria-label="${muted?'显示':'隐藏'}${esc(filename)}" class="plain square">${icon(muted?'hidden':'visible')}</button>
+      <button data-toggle="${part.id}" ${images.has(part.id)?'':'disabled'} aria-label="${muted?'显示':'隐藏'}${esc(filename)}" class="plain square">${icon(muted?'hidden':'visible')}</button>
       <button data-select="${part.id}" title="${esc(filename)} · ${labels[part.role]} · ${esc(detail)}">
         <span class="thumbbox" aria-hidden="true">${thumb}</span>
         <span class="partName">${esc(filename)}</span>
@@ -183,7 +223,7 @@ function createScreen(summary) {
     const part = panel.parts.find(p => p.id === selected)
     const info = find('.selection')
     info.hidden = !part
-    find('.outline').hidden = !part || hidden.has(selected)
+    updateOutline()
     root.querySelectorAll('[data-select]').forEach(el => el.setAttribute('aria-pressed', el.dataset.select === selected))
     if (!part) return
     position(find('.outline'),part)
@@ -199,35 +239,29 @@ function createScreen(summary) {
     if (part.addition) find('[data-remove]').onclick = () => changeLayers([], part.id)
   }
   function drawParts() {
-    const assembly = find('.assembly')
     assembly.replaceChildren()
-    const metrics = document.createElement('canvas').getContext('2d')
-    const family = getComputedStyle(assembly).fontFamily
+    images.clear()
+    const sources = new Map()
+    const drawable = new Set(panel.assemblyOrder)
+    // Append in PSD order. Only the reveal timeline uses spatial ordering.
     for (const part of panel.parts) {
-      const el = document.createElement(part.available ? 'img' : 'span')
-      if (part.role === 'label') {
-        el.textContent = part.text
-        const lines = part.text.split('\n')
-        metrics.font = part.fontSize + 'px ' + family
-        const widest = Math.max(1, ...lines.map(line => metrics.measureText(line).width))
-        const scale = Math.min(1, part.w / widest, part.h / (part.fontSize * 1.1 * lines.length))
-        el.style.fontSize = (part.fontSize * scale) + 'px'
-        el.style.color = part.color
-      } else if (part.available) {
-        el.src = '/api/part/' + part.id
-        el.alt = part.filename
-      } else {
-        el.className = 'bounds'
-        el.dataset.kind = part.role
-      }
+      if (!drawable.has(part.id)) continue
+      const el = document.createElement('img')
+      const frame = part.frame || part
+      const key = part.sha ? `${part.sha}-${frame.w}-${frame.h}` : part.id
+      const native = part.native?.[0] === frame.w && part.native[1] === frame.h
+      if (!sources.has(key)) sources.set(key, (native ? '/api/part/' : '/api/previewlayer/') + part.id)
+      el.src = sources.get(key)
+      el.alt = part.name
       el.dataset.id = part.id
       el.hidden = hidden.has(part.id)
       el.style.opacity = part.opacity / 255
-      position(el, part.frame || part)
+      position(el, frame)
+      images.set(part.id, el)
       assembly.append(el)
     }
     drawTree()
-    display()
+    updateSteps()
   }
   find('.items').onclick = event => {
     const b = event.target.closest('button')
@@ -249,17 +283,18 @@ function createScreen(summary) {
       b.closest('.row').classList.toggle('muted', muted)
       b.innerHTML = icon(muted ? 'hidden' : 'visible')
       b.setAttribute('aria-label', (muted ? '显示' : '隐藏') + (part.filename || part.name))
-      find('[data-id="' + id + '"]').hidden = muted
-      if (!range.valueAsNumber) range.value = 100
-      display()
+      if (images.has(id)) images.get(id).hidden = muted
+      showingLayers = true
+      updateSteps()
       inspect()
     }
   }
   function hit(event) {
+    if (!showingLayers) return
     const rect = sheet.getBoundingClientRect()
     const x = (event.clientX-rect.left)*panel.width/rect.width, y=(event.clientY-rect.top)*panel.height/rect.height
     return [...panel.parts].reverse().find(p => {
-      if (hidden.has(p.id)) return false
+      if (!images.has(p.id) || images.get(p.id).hidden) return false
       let {x:left,y:top,w,h} = p
       if (panel.document && !p.addition && p.alpha) {
         left += p.alpha[0]; top += p.alpha[1]
@@ -286,7 +321,7 @@ function createScreen(summary) {
   }
   sheet.onpointerdown = event => {
     suppressClick = false
-    if (!panel || drag || moving || active(panel.state) || !range.valueAsNumber || event.button !== 0) return
+    if (!panel || drag || moving || active(panel.state) || !showingLayers || event.button !== 0) return
     const part = hit(event)
     if (!part?.controlId || part.locked || (!part.available && part.role !== 'label')) return
     const scale = width / sheet.getBoundingClientRect().width
@@ -300,7 +335,7 @@ function createScreen(summary) {
     const dx = Math.round((event.clientX-x)*scale), dy = Math.round((event.clientY-y)*scale)
     drag.move = {id:part.id, x:part.x+dx, y:part.y+dy}
     for (const item of panel.parts) {
-      if (item.controlId === part.controlId) find('[data-id="'+item.id+'"]').style.translate = dx+'px '+dy+'px'
+      if (item.controlId === part.controlId && images.has(item.id)) images.get(item.id).style.translate = dx+'px '+dy+'px'
     }
     find('.outline').hidden = true
   }
@@ -338,7 +373,8 @@ function createScreen(summary) {
         const saved = await request('layer/'+id+'?'+query, file)
         revision = saved.revision
         selected = saved.id
-        range.value = 100
+        showingLayers = true
+        limit = null
       }
     } catch (error) { notify(error.message) }
     finally {
