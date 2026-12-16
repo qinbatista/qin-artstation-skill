@@ -1,14 +1,14 @@
 :root{--ink:#202024;--dim:#72727c;--line:#e6e5e4;--accent:#fa602e;--paper:#fafaf9;font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);background:#fff}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body,h1,h2,h3,p,button,fieldset{margin:0}
+body,h1,h2,p,button,fieldset{margin:0}
 button,a,input,textarea,select{font:inherit;color:inherit}
 button,a,summary{cursor:pointer}
 button,a{display:inline-flex;justify-content:center;align-items:center;gap:7px;background:white;border:1px solid #dfdfdf;border-radius:9px;padding:8px 14px;text-decoration:none;line-height:1.4;font-weight:500;white-space:nowrap;transition:background .15s,border-color .15s}
 button:disabled{opacity:.52;cursor:default}
 button:hover:not(:disabled),a:hover{background:#f4f3f2;border-color:#ccc}
 button:focus-visible,a:focus-visible,input:focus,textarea:focus,select:focus{outline:3px solid #ffb698;outline-offset:2px}
-button svg,a svg,[data-icon],.quiet svg{width:18px;height:18px;flex:none;display:block}
+button svg,a svg,[data-icon]{width:18px;height:18px;flex:none;display:block}
 button.plain,.brand{border-color:transparent;background:transparent;padding:7px 9px}
 button.plain:hover:not(:disabled){background:#efefed;border-color:transparent}
 .square{width:34px;height:34px;padding:6px}
@@ -18,26 +18,21 @@ input,textarea,select{display:block;padding:10px 12px;width:100%;border:1px soli
 textarea{resize:vertical}
 label{display:block;margin-top:17px;font-weight:550}
 label input,label select,label textarea{margin-top:7px;font-weight:400}
-small,.caption{color:var(--dim);font-size:13px;font-weight:400}
+small{color:var(--dim);font-size:13px;font-weight:400}
 p{color:#66666e;line-height:1.75;overflow-wrap:anywhere}
 h1{font-size:28px;line-height:1.35;font-weight:660;letter-spacing:-.04em}
 h2{font-size:17px;font-weight:620;display:flex;align-items:center;gap:9px;white-space:nowrap}
 h2 span{font-size:13px;color:var(--dim);font-weight:450;font-variant-numeric:tabular-nums}
-h3{font-size:16px;margin:22px 0 6px}
 header,.line,footer,.actions,.tools,.name,.modes{display:flex;align-items:center;gap:10px}
 header,.line,.tools{justify-content:space-between}
 header{height:70px;padding:0 clamp(20px,3.6vw,64px);border-bottom:1px solid var(--line)}
 .brand{padding:0;font-size:19px;font-weight:680;letter-spacing:-.65px;gap:10px}
 .brand:hover{border-color:transparent;background:transparent}
-.local{color:#6c6d72;font-size:13px;display:flex;align-items:center;gap:8px;padding-right:19px;margin-right:1px;border-right:1px solid var(--line)}
-.local i{width:7px;height:7px;background:#38a674;border-radius:50%;box-shadow:0 0 0 4px #ebf7ef}
-.offline i{background:#f25b39;box-shadow:0 0 0 4px #fff2ea}
+#offline{color:#b43914}
 #welcome{display:grid;place-items:center;min-height:calc(100dvh - 70px);padding:35px 24px max(50px,11vh);position:relative;isolation:isolate;text-align:center;background:var(--paper)}
 #welcome:before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(#d5d1cd .9px,transparent 1px) center / 19px 19px;mask-image:radial-gradient(ellipse 530px 300px at 50% 36%,black,transparent)}
 #welcome section{width:min(100%,490px)}
 .art{width:min(75%,340px);filter:drop-shadow(0 10px 9px #5a391615);margin:0 auto 24px;display:block}
-#welcome h1{font-size:clamp(26px,3vw,34px);letter-spacing:-.04em}
-#welcome p{font-size:15px;margin:12px 0 28px}
 #first{display:flex;padding:5px;border:1px solid #dad9d7;border-radius:15px;background:#fff;box-shadow:0 5px 12px #2221,0 1px 3px #2221;gap:6px}
 #first:focus-within{border-color:#9c9894}
 #first input{border:none;outline:none;padding:11px 13px;font-size:15px;background:transparent}
@@ -54,14 +49,14 @@ nav button[aria-current=true]{background:#eeedea}
 nav img,nav svg{width:34px;height:34px;border-radius:7px;object-fit:cover}
 nav img{object-fit:contain}
 nav svg{padding:7px;border:1px solid #dedbd7;background:white;color:#848284}
-nav span,.info span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+nav span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 nav small{margin-left:auto}
 article{max-width:1580px;width:100%;margin:0 auto;padding:28px clamp(24px,3.4vw,62px) 48px}
 .heading,.name,.tools{flex-wrap:wrap}
 .name{gap:14px;min-width:0}
 .name h1,.fileinfo strong{overflow-wrap:anywhere;min-width:0}
 .id{color:#696970;font:12px ui-monospace,monospace;background:#f5f5f5!important}
-.id svg,.info svg{width:15px;height:15px}
+.id svg{width:15px;height:15px}
 .notes,details p{white-space:pre-wrap;margin-top:12px}
 details{margin-top:12px;color:#605e61}
 details a{margin:8px 8px 0 0}
@@ -80,14 +75,16 @@ article section+section{border-top:1px solid var(--line);padding-top:20px}
 .thumb img{display:block;position:absolute;width:100%;height:100%;inset:0;object-fit:contain}
 .thumb:focus-visible{outline-offset:-3px}
 .badge{position:absolute;top:8px;left:8px;color:#fff;background:#222b;padding:2px 7px;border-radius:6px}
-.info{padding:4px 6px 4px 12px;font-size:13px;gap:4px}
-.info .plain{font-size:13px;gap:4px;padding:7px 6px;color:#57565b}
-.dropbox,.quiet,.missing{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;background:var(--paper);color:#77767a;min-height:175px;border-radius:13px;text-align:center;white-space:normal}
+.card{position:relative}
+.card [data-split]{position:absolute;right:7px;bottom:7px;background:#fffffff2;box-shadow:0 1px 5px #0002}
+@media(hover:hover) and (pointer:fine){
+  .card:not(:hover,:focus-within) [data-split]{opacity:0;pointer-events:none}
+}
+.dropbox,.missing{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;background:var(--paper);color:#77767a;min-height:175px;border-radius:13px;text-align:center;white-space:normal}
 .dropbox{border:1.5px dashed #c8c6c2}
 .dropbox:hover:not(:disabled){border-color:var(--accent);color:#c34b27;background:#fff8f3}
-.dropbox svg,.quiet svg{width:26px;height:26px}
+.dropbox svg{width:26px;height:26px}
 .full{grid-column:1/-1;min-height:202px}
-.quiet{font-size:14px;margin-top:16px;min-height:153px}
 .job{padding:16px;display:flex;flex-direction:column;gap:10px;align-items:flex-start;background:#faf9f6}
 .job b{font-size:13px;color:#9a431f}
 .job p{font-size:13px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
@@ -97,7 +94,7 @@ dialog{padding:26px;border:none;width:min(460px,94vw);max-width:100%;max-height:
 dialog::backdrop{background:#1a19214f;backdrop-filter:blur(4px)}
 .dialogTitle{margin:-4px -5px 16px 0}
 .dialogTitle h2{font-size:19px}
-dialog p+textarea,dialog code,#engineHint{margin-top:10px}
+dialog details textarea,dialog code,#engineHint{margin-top:10px}
 dialog code{font-size:13px;background:var(--paper);display:block;padding:10px;border-radius:7px;overflow-wrap:anywhere;font-weight:400}
 dialog label+p,dialog p#engineHint{color:var(--dim);font-size:13px}
 dialog label+p{margin-top:18px}
@@ -126,9 +123,7 @@ footer{justify-content:flex-end;flex-wrap:wrap;margin-top:22px}
   .brand{font-size:17px;gap:7px}
   .brand img{width:29px;height:29px}
   header .actions{gap:1px}
-  .local{font-size:12px;padding-right:9px;gap:6px}
   #welcome{min-height:calc(100dvh - 60px);padding:28px 18px 70px}
-  #welcome p{font-size:14px;max-width:280px;margin:12px auto 23px}
   #first button{padding:10px 12px;gap:3px}
   #first input{padding:10px}
   .examples{gap:6px}
@@ -141,15 +136,12 @@ footer{justify-content:flex-end;flex-wrap:wrap;margin-top:22px}
   article section{margin-top:22px}
   .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .grid.results.wide{grid-template-columns:1fr}
-  .info{padding-left:8px}
-  .grid.tall .info .plain{gap:2px;padding-inline:3px}
   .dropbox{min-height:145px;font-size:13px}
   .job{grid-column:1/-1}
   dialog{padding:18px}
   .fileinfo{flex-wrap:wrap}
 }
 @media(max-width:365px){
-  .local,.examples>span{display:none}
   .grid:not(.tall){grid-template-columns:1fr}
   .line h2{font-size:15px;gap:4px}
 }
@@ -161,7 +153,6 @@ footer{justify-content:flex-end;flex-wrap:wrap;margin-top:22px}
 @media(max-width:700px){
   .destinations{margin-left:0;gap:1px}
   .destinations a{font-size:13px;padding:7px 9px}
-  header .local{display:none}
 }
 @media(max-width:500px){
   header .brand{font-size:0;gap:0}

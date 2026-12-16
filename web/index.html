@@ -13,9 +13,9 @@
   <a href="/" class="brand"><img src="/mark.svg" width="33" height="33" alt="">Qin Artstation</a>
   <div class="destinations"><a href="/" aria-current="page">画风库</a><a href="/panels">UI 拆图</a></div>
   <div class="actions">
-    <span class="local"><i></i>本机运行</span>
-    <button id="storage" class="plain" aria-label="存储位置" title="存储位置"><span data-icon="folder"></span><span class="optional">存储位置</span></button>
-    <button id="help" class="plain" aria-label="使用指南" title="使用指南"><span data-icon="help"></span><span class="optional">使用指南</span></button>
+    <small id="offline" role="status" hidden>已断开</small>
+    <button id="storage" class="plain square" aria-label="存储位置" title="存储位置"><span data-icon="folder"></span></button>
+    <button id="help" class="plain square" aria-label="使用指南" title="使用指南"><span data-icon="help"></span></button>
   </div>
 </header>
 <main id="welcome" hidden>
@@ -53,15 +53,13 @@
       </g>
       <use href="#star" x="64" y="33"/><use href="#star" x="337" y="38" fill="#fc6138"/><use href="#star" transform="translate(362 158) scale(.65)"/>
     </svg>
-    <h1>创建你的第一组画风</h1>
-    <p>把参考图收在一起，用集合 ID 生成新图，随时对比和拆图。</p>
-    <form id="first"><input id="firstName" aria-label="画风名称" required maxlength="80" placeholder="给画风取个名字" autocomplete="off"><button class="primary"><span data-icon="plus"></span>创建画风</button></form>
-    <div class="examples"><span>试试</span><button>UI 画风</button><button>游戏素材画风</button><button>科技画风</button></div>
+    <form id="first"><input id="firstName" aria-label="画风名称" required maxlength="80" placeholder="画风名称" autocomplete="off"><button class="primary"><span data-icon="plus"></span>创建画风</button></form>
+    <div class="examples"><button>UI 画风</button><button>游戏素材画风</button><button>科技画风</button></div>
   </section>
 </main>
 <main id="workspace" hidden>
   <aside>
-    <div class="line"><h2>画风集合 <span id="count"></span></h2><button class="square" id="create" title="新建画风" aria-label="新建画风"><span data-icon="plus"></span></button></div>
+    <div class="line"><h2>集合 <span id="count"></span></h2><button class="square" id="create" title="新建画风" aria-label="新建画风"><span data-icon="plus"></span></button></div>
     <nav id="styles" aria-label="画风集合"></nav>
   </aside>
   <article id="detail"></article>

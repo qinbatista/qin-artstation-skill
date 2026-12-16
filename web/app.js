@@ -7,7 +7,7 @@ const glyphs = {
   copy: 'M9 9h12v12H9zM5 15H3V3h12v2',
   close: 'M6 6l12 12M18 6 6 18',
   edit: 'M4 20l5-1L21 7l-4-4L5 15zM14 6l4 4',
-  image: 'M3 4h18v16H3zM3 16l5-5 4 4 4-5 5 6M15 8h.1',
+  history: 'M3 4v5h5M3.4 9A9 9 0 1 1 4 16M12 7v5l3 2',
   spark: 'M10 5q1 8 8 8-7 1-8 9-1-8-8-9 7 0 8-8ZM18 2v6M15 5h6',
   split: 'M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z',
   upload: 'M12 16V3M7 8l5-5 5 5M4 15v5h16v-5',
@@ -66,8 +66,8 @@ async function copy(text) {
   notify('已复制')
 }
 function handoff(text, title) {
-  popup(title, `<p>复制到本项目的 Codex 对话中执行。页面会自动显示新结果。</p>
-    <textarea readonly id="command" rows="5">${esc(text)}</textarea>
+  popup(title, `<p>复制到本项目的 Codex 对话中执行。</p>
+    <details><summary>查看指令</summary><textarea aria-label="指令" readonly id="command" rows="5">${esc(text)}</textarea></details>
     <footer><button id="copy" class="primary">${icon('copy')}复制指令</button></footer>`)
   $('#copy').onclick = guard(() => copy(text))
 }
@@ -80,9 +80,9 @@ function task(job) {
 
 function editor(current) {
   popup(current ? '编辑画风' : '新建画风', `<form id="editor">
-    <label>画风名称<input required autofocus name="name" maxlength="80" value="${esc(current?.name || '')}" placeholder="例如，科技画风"></label>
-    <label>画风说明 <small>选填</small><textarea name="notes" rows="4" maxlength="2000" placeholder="色调、材质、笔触或想避免的细节">${esc(current?.notes || '')}</textarea></label>
-    <footer><button class="primary">${current ? '保存修改' : '创建画风'}</button></footer></form>`)
+    <label>名称<input required autofocus name="name" maxlength="80" value="${esc(current?.name || '')}"></label>
+    <label>说明 <small>选填</small><textarea name="notes" rows="3" maxlength="2000">${esc(current?.notes || '')}</textarea></label>
+    <footer><button class="primary">${current ? '保存' : '创建'}</button></footer></form>`)
   $('#editor').onsubmit = guard(async event => {
     event.preventDefault()
     const body = Object.fromEntries(new FormData(event.target))
@@ -103,12 +103,11 @@ function generator(edit=null) {
       aria-pressed="${chosen.has(i.id)}" aria-label="${esc(i.name)}" ${i.id === edit?.id ? 'disabled' : ''}>
       <img loading="lazy" src="/api/thumb/${i.id}" alt=""></button>`).join('')
   popup(edit ? '修订参考图' : '生成新图', `<form id="generator">
-    ${edit ? `<div class="editSource"><img src="/api/thumb/${edit.id}" alt="待修改原图"><p>修订结果会放进生成图集。确认替换后，旧图仍可重新启用。</p></div>` : ''}
-    <p class="caption">${esc(current.name)} · ${count ? count + ' 张参考图' : '从文字开始'}</p>
+    ${edit ? `<div class="editSource"><img src="/api/thumb/${edit.id}" alt="待修改原图"><p>确认后才替换原图。</p></div>` : ''}
     <label>生成方式<select name="engine" id="engine"><option value="agent">交给 Codex</option>
     <option value="pattern" ${count && !edit ? '' : 'disabled'}>本地纹样</option>
     <option value="local" ${settings.local ? '' : 'disabled'}>本机模型${settings.local ? '' : '（未连接）'}</option></select></label>
-    <div id="sourceSet"><div class="line"><b>本次参考图</b><small id="pickCount"></small></div>
+    <div id="sourceSet"><div class="line"><b>参考图</b><small id="pickCount"></small></div>
       <div class="sourceGrid">${inputs}</div></div>
     <p id="engineHint"></p>
     <label><span id="promptLabel"></span><textarea name="prompt" rows="4" required maxlength="3000" autofocus></textarea></label>
@@ -131,10 +130,10 @@ function generator(edit=null) {
     const agent = $('#engine').value === 'agent'
     const pattern = $('#engine').value === 'pattern'
     $('#sourceSet').hidden = !agent || !count
-    $('#engineHint').textContent = agent ? '保存本地任务后，把指令复制给 Codex。网页不会自动发送图片。' :
-      pattern ? '从参考图取样并镜像拼花。文字仅作随机种子，适合离线试色。' : '发送到已配置的本机绘图服务。'
+    $('#engineHint').textContent = agent ? '创建后复制指令给 Codex。' :
+      pattern ? '从参考图生成镜像纹样。' : '使用本机绘图服务。'
     $('#promptLabel').textContent = pattern ? '纹样种子' : '画面描述'
-    $('#generator textarea').placeholder = pattern ? '输入任意文字，换个词生成另一种纹样' : '描述主体、构图和希望保留的细节'
+    $('#generator textarea').placeholder = pattern ? '任意文字' : ''
     $('#go').textContent = agent ? '创建任务' : '开始生成'
   }
   $('#engine').onchange()
@@ -166,11 +165,10 @@ function galleryShape(images) {
 function card(item) {
   const disabled = !item.active ? '<small class="badge">已停用</small>' : ''
   if (!item.available) return `<div class="missing">文件已清理<small>${esc(item.name)}</small></div>`
-  const caption = item.name.replace(/\.(png|jpe?g|webp)$/i, '') || item.name
   return `<div class="card">
-    <button class="thumb" style="--ratio:${item.width}/${item.height}" data-view="${item.id}" aria-label="预览 ${esc(item.name)}">
+    <button class="thumb" style="--ratio:${item.width}/${item.height}" data-view="${item.id}" title="${esc(item.name)}" aria-label="预览 ${esc(item.name)}">
     <img alt="${esc(item.name)}" src="/api/thumb/${item.id}" loading="lazy">${disabled}</button>
-    <div class="line info"><span title="${esc(item.name)}">${esc(caption)}</span><button data-split="${item.id}" class="plain">${icon('split')}拆图</button></div></div>`
+    <button data-split="${item.id}" class="square" title="拆图" aria-label="拆图 ${esc(item.name)}">${icon('split')}</button></div>`
 }
 function jobCard(job) {
   const pending = job.state === 'pending'
@@ -191,24 +189,20 @@ function render() {
     const image = outputs.get(j.result)
     return card(image)
   }).join('')
-  const previous = style.reviews[0]
   $('#detail').innerHTML = `
     <div class="line heading"><div class="name"><h1>${esc(style.name)}</h1>
       <button data-action="id" class="plain id" title="复制集合 ID">ID ${style.id} ${icon('copy')}</button></div>
-      <div class="actions"><button data-action="edit">${icon('edit')}编辑画风</button>
+      <div class="actions"><button data-action="edit" class="plain square" title="编辑画风" aria-label="编辑画风">${icon('edit')}</button>
+      ${style.reviews.length ? `<button data-action="history" class="plain square" title="审查记录 · ${style.reviews.length}" aria-label="审查记录">${icon('history')}</button>` : ''}
       <button data-action="review">${icon('review')}AI 审查</button></div></div>
-    ${style.notes ? '<p class="notes">' + esc(style.notes) + '</p>' : ''}
-    ${previous ? '<details><summary>审查记录 · ' + style.reviews.length + '</summary>' + style.reviews.map(r =>
-      '<p>v' + r.revision + '　' + esc(r.comment) + '</p>').join('') + '</details>' : ''}
     <section><div class="line"><h2>参考图 <span>${enabled.length}</span></h2>
       <div class="actions">${refs.length > enabled.length ? '<button class="plain" data-action="toggle">' + (showDisabled ? '隐藏停用' : '查看停用') + '</button>' : ''}
-      <button data-action="upload">${icon('upload')}添加图片</button></div></div>
+      ${selected.length ? `<button data-action="upload">${icon('upload')}添加图片</button>` : ''}</div></div>
       <div class="grid sources ${galleryShape(selected)}">${selected.map(card).join('')}
-      ${selected.length ? '' : `<button data-action="upload" class="dropbox full">${icon('plus')}
-       拖入、粘贴或点击添加参考图<small>PNG、JPG、WebP · 单张最多 32 MB</small></button>`}</div></section>
-    <section><div class="line"><h2>生成图集 <span>${outputs.size}</span></h2>
+      ${selected.length ? '' : `<button data-action="upload" class="dropbox full" title="PNG、JPG、WebP · 最大 32 MB">${icon('plus')}添加参考图</button>`}</div></section>
+    <section><div class="line"><h2>图集 <span>${outputs.size}</span></h2>
       <button class="primary" data-action="generate">${icon('spark')}生成新图</button></div>
-      ${gallery ? `<div class="grid results ${galleryShape([...outputs.values()])}">` + gallery + '</div>' : '<div class="quiet">' + icon('image') + '这组画风生成的图片会出现在这里</div>'}</section>`
+      ${gallery ? `<div class="grid results ${galleryShape([...outputs.values()])}">` + gallery + '</div>' : ''}</section>`
 }
 async function refresh(force=false) {
   const ticket = ++serial
@@ -275,7 +269,7 @@ function view(item) {
   popup(generated ? '生成图' : '参考图', `
     <div class="viewer"><img src="/api/file/${item.id}" alt="${esc(item.name)}"></div>
     <div class="line fileinfo"><strong>${esc(item.name)}</strong><small>${item.width} × ${item.height} · ${item.ext.toUpperCase()}</small></div>
-    ${job ? `<p class="notes">${engines[job.engine]} · ${esc(job.prompt)}</p>` : ''}
+    ${job ? `<details><summary>提示词 · ${engines[job.engine]}</summary><p>${esc(job.prompt)}</p></details>` : ''}
     ${history.length ? '<details><summary>拆图记录 · ' + history.length + '</summary>' + history.map(s =>
       `<a href="/api/zip/${s.id}" download>${icon('download')}${s.total} 块 · ${new Date(s.created*1000).toLocaleString()}</a>`).join('') + '</details>' : ''}
     <footer>${!generated && item.active ? '<button id="revise">修订参考图</button>' : ''}
@@ -325,6 +319,8 @@ $('#detail').onclick = guard(async event => {
   }
   switch (d.action) {
     case 'edit': return editor(style)
+    case 'history': return popup('审查记录', style.reviews.map(r =>
+      `<p class="notes">v${r.revision}　${esc(r.comment)}</p>`).join(''))
     case 'upload': return choose()
     case 'id': return copy(style.id)
     case 'generate': return generator()
@@ -349,12 +345,12 @@ $('#storage').onclick = () => {
   if (!settings) return
   const labels = {reference:'长期参考图',generated:'临时生成图',splits:'临时组件与导出包',panels:'UI 原图'}
   popup('存储位置', Object.entries(settings.paths).map(([key, path]) => `<label>${labels[key]}<code>${esc(path)}</code></label>`).join('') +
-    '<p>所有文件都保存在本机。可在项目根目录的 artstation.local.json 中自定义路径，重启后生效。更换路径前请先备份并复制已有文件。</p>')
+    '<p>迁移前备份并复制原文件，修改 artstation.local.json 后重启。</p>')
 }
 $('#help').onclick = () => popup('使用指南', `
-  <h3>01　收集画风</h3><p>创建集合后拖放或粘贴图片，点集合 ID 复制。点开参考图可暂时停用，原件始终保留。</p>
-  <h3>02　生成与审查</h3><p>用 Codex 指令生成或审查，或配置本机模型。已有参考图时，还能直接生成离线纹样。选中满意的生成图，点“设为参考图”长期保留。</p>
-  <h3>03　拆图</h3><p>打开“UI 拆图”导入完整界面，或点击已有图片下的“拆图”。启动 Codex 后逐件生成，按原图坐标对照并下载 UI Toolkit 文件。</p>`)
+  <p>拖入或粘贴参考图，点 ID 复制。</p>
+  <p>生成图可点「设为参考图」长期保存。</p>
+  <p>打开图片，点「拆图」进入 UI 工作台。</p>`)
 
 window.addEventListener('dragover', event => {
   event.preventDefault()
@@ -373,12 +369,9 @@ window.addEventListener('hashchange', () => { modal.close(); guard(() => refresh
 async function poll() {
   try {
     await refresh()
-    $('.local').classList.remove('offline')
-    $('.local').lastChild.textContent = '本机运行'
+    $('#offline').hidden = true
   } catch {
-    $('.local').classList.add('offline')
-    $('.local').lastChild.textContent = '连接中断'
-    if (!settings) notify('无法连接本机服务，正在重试')
+    $('#offline').hidden = false
   } finally { setTimeout(poll, 3000) }
 }
 poll()
