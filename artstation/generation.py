@@ -12,7 +12,28 @@ from PIL import Image, ImageOps
 from .library import MAX_BYTES, clean, one, original, uid
 
 
-def prepare(library, style, prompt, engine="agent", edit=None):
+AGENT_LIMIT = 5
+
+
+def agent_references(snapshot, selected=None):
+    refs = snapshot["references"]
+    active = {ref["id"]: ref for ref in refs}
+    edit = snapshot.get("edit")
+    if selected is None:
+        selected = ([edit] if edit else []) + [key for key in active if key != edit]
+        selected = selected[:AGENT_LIMIT]
+    if (not isinstance(selected, list) or len(selected) > AGENT_LIMIT or (refs and not selected)
+            or any(not isinstance(key, str) or key not in active for key in selected)
+            or len(set(selected)) != len(selected) or (edit and edit not in selected)):
+        raise ValueError("请选择最多 5 张本画风已启用的参考图，修订时须包含原图")
+    if edit:
+        selected = [edit] + [key for key in selected if key != edit]
+    if len(selected) < len(active):
+        snapshot["activeReferences"] = refs
+    snapshot["references"] = [active[key] for key in selected]
+
+
+def prepare(library, style, prompt, engine="agent", edit=None, selected=None):
     if engine not in ("agent", "pattern", "local"):
         raise ValueError("未知生成方式")
     if engine == "local" and not library.sd_port:
@@ -27,6 +48,10 @@ def prepare(library, style, prompt, engine="agent", edit=None):
             if engine == "pattern" or not any(ref["id"] == edit for ref in snapshot["references"]):
                 raise ValueError("请选中本集合已启用的参考图进行修订")
             snapshot["edit"] = edit
+        if engine == "agent":
+            agent_references(snapshot, selected)
+        elif selected is not None:
+            raise ValueError("本次选图仅用于 Codex 任务")
         if engine == "pattern" and not snapshot["references"]:
             raise ValueError("请先添加至少一张参考图")
         db.execute("INSERT INTO jobs(id,style,engine,prompt,snapshot,state,created) VALUES(?,?,?,?,?,?,?)",

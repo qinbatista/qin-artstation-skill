@@ -39,6 +39,7 @@ def parser():
     generate.add_argument("style")
     generate.add_argument("prompt")
     generate.add_argument("--edit", help="Active reference image ID to revise")
+    generate.add_argument("--reference", action="append", help="Choose an active image ID for this Codex request. Repeat up to five times.")
     generate.add_argument("--engine", choices=["agent", "local", "pattern"], default="agent")
     sub.add_parser("job").add_argument("job")
     finish = sub.add_parser("finish")
@@ -90,7 +91,7 @@ def main(args):
         case "promote":
             return library.promote(args.image, args.replace)
         case "generate":
-            key = generation.prepare(library, args.style, args.prompt, args.engine, args.edit)
+            key = generation.prepare(library, args.style, args.prompt, args.engine, args.edit, args.reference)
             if args.engine != "agent":
                 generation.run(library, key)
             return generation.recipe(library, key)

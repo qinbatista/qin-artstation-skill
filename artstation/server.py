@@ -126,7 +126,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_bytes(toolkit.bundle(library, key), "application/zip", filename=f"UI-{key}.zip")
             case "styles":
                 paths = {k: str(v) for k, v in library.roots.items()}
-                return self.json(dict(styles=library.listing(), local=bool(library.sd_port), paths=paths))
+                return self.json(dict(styles=library.listing(), local=bool(library.sd_port), paths=paths, agentLimit=generation.AGENT_LIMIT))
             case "style":
                 return self.json(library.show(key))
             case "file" | "thumb":
@@ -170,7 +170,7 @@ class Handler(BaseHTTPRequestHandler):
             case "promote":
                 return library.promote(key, replace=body.get("replace") is True)
             case "generate":
-                job = generation.prepare(library, key, body["prompt"], body["engine"], body.get("edit"))
+                job = generation.prepare(library, key, body["prompt"], body["engine"], body.get("edit"), body.get("selected"))
                 if body["engine"] != "agent":
                     task = self.server.worker.submit(generation.run, library, job)
                     task.add_done_callback(lambda done: done.exception())  # Failure is recorded in the job row.

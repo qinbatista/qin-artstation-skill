@@ -23,7 +23,7 @@
       "sources": ["artstation/generation.py", "skills/artstation"],
       "dependencies": [{"module":"library","reason":"Freeze the active reference set and verify result bytes."}],
       "code_targets": [
-        {"id":"prepare","file":"artstation/generation.py","symbol":"prepare","anchor":"def prepare(library, style, prompt, engine=\"agent\", edit=None):","summary":"Bind one request to the style revision and ordered reference hashes."},
+        {"id":"prepare","file":"artstation/generation.py","symbol":"prepare","anchor":"def prepare(library, style, prompt, engine=\"agent\", edit=None, selected=None):","summary":"Bind the style revision and selected ordered reference hashes for a request."},
         {"id":"render","file":"artstation/generation.py","symbol":"run","anchor":"def run(library, job):","summary":"Resolve a local job and record the outcome."}
       ]
     },

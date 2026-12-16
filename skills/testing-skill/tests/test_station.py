@@ -152,6 +152,31 @@ class StationTests(unittest.TestCase):
         self.assertEqual((a["width"], a["height"]), (1024, 1024))
         self.assertEqual(self.lib.path(a).parent.parent.name, "temp-generated")
 
+    def test_agent_selection_is_stable_and_scoped_to_the_job(self):
+        keys = [self.lib.add(self.style, fixture(color), color)["id"] for color in ("red", "blue", "white", "cyan", "green", "purple", "pink")]
+        before = self.lib.listing()
+
+        def snapshot(**kwargs):
+            job = generation.prepare(self.lib, self.style, "paint", **kwargs)
+            return generation.recipe(self.lib, job)["snapshot"]
+
+        default = snapshot()
+        self.assertEqual(default, snapshot())
+        self.assertEqual([ref["id"] for ref in default["references"]], keys[:5])
+        self.assertEqual([ref["id"] for ref in default["activeReferences"]], keys)
+        self.assertEqual([ref["id"] for ref in snapshot(edit=keys[-1])["references"]], [keys[-1], *keys[:4]])
+        subset = snapshot(edit=keys[-1], selected=[keys[1], keys[-1]])
+        self.assertEqual([ref["id"] for ref in subset["references"]], [keys[-1], keys[1]])
+        self.assertEqual(len(snapshot(engine="pattern")["references"]), len(keys))
+        other = self.lib.create("another")["id"]
+        foreign = self.lib.add(other, fixture(), "other")["id"]
+        for invalid in [keys, [], [foreign], [keys[0], keys[0]], [False]]:
+            with self.assertRaises(ValueError):
+                snapshot(selected=invalid)
+        with self.assertRaises(ValueError):
+            snapshot(edit=keys[-1], selected=keys[:2])
+        self.assertEqual(next(s for s in self.lib.listing() if s["id"] == self.style), before[0])
+
     def test_local_adapter_contract(self):
         model = ThreadingHTTPServer(("127.0.0.1", 0), ModelFixture)
         model.requests = []

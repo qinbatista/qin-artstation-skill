@@ -91,19 +91,43 @@ function editor(current) {
 }
 function generator(edit=null) {
   const current = style
-  const count = current.images.filter(i => i.kind === 'reference' && i.active).length
+  const refs = current.images.filter(i => i.kind === 'reference' && i.active)
+  const count = refs.length
+  const limit = settings.agentLimit || 5
+  const ordered = edit ? [edit, ...refs.filter(i => i.id !== edit.id)] : refs
+  const chosen = new Set(ordered.slice(0,limit).map(i => i.id))
+  const inputs = ordered.map(i => `<button type="button" data-input="${i.id}" title="${esc(i.name)}"
+      aria-pressed="${chosen.has(i.id)}" aria-label="${esc(i.name)}" ${i.id === edit?.id ? 'disabled' : ''}>
+      <img loading="lazy" src="/api/thumb/${i.id}" alt=""></button>`).join('')
   popup(edit ? '修订参考图' : '生成新图', `<form id="generator">
     ${edit ? `<div class="editSource"><img src="/api/thumb/${edit.id}" alt="待修改原图"><p>修订结果会放进生成图集。确认替换后，旧图仍可重新启用。</p></div>` : ''}
     <p class="caption">${esc(current.name)} · ${count ? count + ' 张参考图' : '从文字开始'}</p>
     <label>生成方式<select name="engine" id="engine"><option value="agent">交给 Codex</option>
     <option value="pattern" ${count && !edit ? '' : 'disabled'}>本地纹样</option>
     <option value="local" ${settings.local ? '' : 'disabled'}>本机模型${settings.local ? '' : '（未连接）'}</option></select></label>
+    <div id="sourceSet"><div class="line"><b>本次参考图</b><small id="pickCount"></small></div>
+      <div class="sourceGrid">${inputs}</div></div>
     <p id="engineHint"></p>
     <label><span id="promptLabel"></span><textarea name="prompt" rows="4" required maxlength="3000" autofocus></textarea></label>
     <footer><button class="primary" id="go"></button></footer></form>`)
+  function updateCount() {
+    $('#pickCount').textContent = '已选 ' + chosen.size + ' / ' + limit
+  }
+  updateCount()
+  $('#sourceSet').onclick = event => {
+    const b = event.target.closest('[data-input]')
+    if (!b || b.disabled) return
+    const id = b.dataset.input
+    if (chosen.has(id)) chosen.delete(id)
+    else if (chosen.size >= limit) return notify('已选满，请先取消一张')
+    else chosen.add(id)
+    b.setAttribute('aria-pressed', chosen.has(id))
+    updateCount()
+  }
   $('#engine').onchange = () => {
     const agent = $('#engine').value === 'agent'
     const pattern = $('#engine').value === 'pattern'
+    $('#sourceSet').hidden = !agent || !count
     $('#engineHint').textContent = agent ? '保存本地任务后，把指令复制给 Codex。网页不会自动发送图片。' :
       pattern ? '从参考图取样并镜像拼花。文字仅作随机种子，适合离线试色。' : '发送到已配置的本机绘图服务。'
     $('#promptLabel').textContent = pattern ? '纹样种子' : '画面描述'
@@ -115,6 +139,10 @@ function generator(edit=null) {
     event.preventDefault()
     const body = Object.fromEntries(new FormData(event.target))
     if (edit) body.edit = edit.id
+    if (body.engine === 'agent') {
+      if (count && !chosen.size) throw new Error('请至少选一张参考图')
+      body.selected = ordered.filter(i => chosen.has(i.id)).map(i => i.id)
+    }
     const result = await api('generate/' + current.id, body)
     if (body.engine === 'agent') task(result.id)
     else modal.close()

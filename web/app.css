@@ -158,3 +158,9 @@ footer{justify-content:flex-end;flex-wrap:wrap;margin-top:22px}
   header .brand{font-size:0;gap:0}
   header .actions button{padding:6px}
 }
+#sourceSet{margin-top:18px}
+.sourceGrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;max-height:192px;overflow-y:auto;padding:3px;margin:6px -3px 0}
+.sourceGrid button{position:relative;padding:2px;aspect-ratio:1;border:1px solid var(--line);background:var(--paper);min-width:0;overflow:hidden}
+.sourceGrid img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.sourceGrid button[aria-pressed=true]{border:2px solid var(--accent);opacity:1}
+.sourceGrid button[aria-pressed=true]:after{content:"✓";position:absolute;top:2px;right:2px;padding:0 4px;background:var(--accent);color:white;border-radius:50%;font-size:12px;font-weight:bold}
