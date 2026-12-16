@@ -592,46 +592,63 @@ export function mountGallery(host, adapter) {
     }
   }
 
+  function previewButton(id, glyph, label) {
+    return `<button class="plain square${glyph === 'trash' ? ' remove' : ''}" id="${id}" title="${label}" aria-label="${label}">${icon(glyph)}</button>`
+  }
+
   function view(current, item) {
     if (!item) throw new Error('图片已变更，请刷新后重试')
     const url = esc(item.url || '/api/file/' + item.id)
     const credit = [item.sourceUrl, ...(item.alternateSourceUrls || [])]
       .filter(link => /^https?:\/\//.test(link))
       .map((link, i) => `<a href="${esc(link)}" target="_blank" rel="noopener noreferrer">来源${i || ''} ↗</a>`).join('')
-    const example = item.kind === 'example'
+    const reference = item.kind === 'reference'
     const generated = item.kind === 'generated'
     const job = current.output ? current : current.jobs.find(j => j.result === item.id)
-    const history = current.splits.filter(s => s.image === item.id)
-    popup(generated ? '生成图' : example ? '示例图' : '参考图', `
-      <div class="viewer"><img src="${url}" alt="${esc(item.name)}"></div>
-      <div class="line fileinfo"><strong>${esc(item.name)}</strong><small>${item.width} × ${item.height} · ${item.ext.toUpperCase()}</small></div>
-      ${!current.output && job ? `<details><summary>提示词 · ${engines[job.engine]}</summary><p>${esc(job.prompt)}</p></details>` : ''}
-      ${history.length ? '<details><summary>拆图记录 · ' + history.length + '</summary>' + history.map(s =>
-        `<a href="/api/zip/${s.id}" download>${icon('download')}${s.total} 块 · ${new Date(s.created*1000).toLocaleString()}</a>`).join('') + '</details>' : ''}
-      <footer>${(job?.canReplace ?? job?.edit) ? '<button id="replace">替换原参考图</button>' : ''}<button id="use">${generated ? '设为参考图' : item.active ? '停用参考图' : '重新启用'}</button>
-      ${credit}<a href="${url}" download="${item.id}.${item.ext}">${icon('download')}原图</a>
-      <button class="primary" id="slice">${icon('split')}拆图</button></footer>`, 'large')
-    $('#use').hidden = example
-    if (!item.width) $('.fileinfo small').textContent = item.ext.toUpperCase()
+    const archives = current.splits.filter(s => s.image === item.id).map(s =>
+      `<a href="/api/zip/${s.id}" download>${icon('download')}${s.total} 块 · ${new Date(s.created*1000).toLocaleString()}</a>`).join('')
+    const prompt = !current.output && job
+      ? `<details><summary>提示词 · ${engines[job.engine]}</summary><p>${esc(job.prompt)}</p></details>` : ''
+    const extras = credit + archives + prompt
+    const canDelete = generated && settings.deleteResult && current.output
+    popup(item.name, `
+      <div class="previewActions" role="group" aria-label="图片操作">
+        <a class="plain square" href="${url}" download="${esc(item.id + '.' + item.ext)}" title="下载原图" aria-label="下载原图">${icon('download')}</a>
+        ${reference ? previewButton('use', item.active ? 'trash' : 'plus', item.active ? '从集合移除' : '重新启用') : ''}
+        ${!reference ? previewButton('slice', 'split', '拆图') : ''}
+        ${generated ? previewButton('use', 'image', '设为参考图') : ''}
+        ${(job?.canReplace ?? job?.edit) ? previewButton('replace', 'swap', '替换原参考图') : ''}
+        ${canDelete ? previewButton('deleteResult', 'trash', '删除生成文件') : ''}
+        ${extras ? previewButton('previewMore', 'more', '更多操作') : ''}
+      </div>
+      ${extras ? `<div class="menu" id="previewExtras" popover>${extras}</div>` : ''}
+      <div class="viewer"><img src="${url}" alt="${esc(item.name)}"></div>`, 'imageDialog')
+    const title = $('#modalTitle')
+    title.title = item.name
+    const size = document.createElement('small')
+    title.after(size)
+    if (item.width && item.height) size.textContent = item.width + ' × ' + item.height
     const image = $('.viewer img')
     image.onload = () => {
-      $('.fileinfo small').textContent = image.naturalWidth + ' × ' + image.naturalHeight + ' · ' + item.ext.toUpperCase()
+      size.textContent = image.naturalWidth + ' × ' + image.naturalHeight
     }
-    $('#slice').onclick = guard(() => split(item.id, current.style || current.id, handoff))
+    if (extras) setupMenu($('#previewMore'), $('#previewExtras'))
+    if (canDelete) $('#deleteResult').onclick = () => confirmDeletion(current)
+    if ($('#slice')) $('#slice').onclick = guard(() => split(item.id, current.style || current.id, handoff))
     if ($('#replace')) $('#replace').onclick = guard(async () => {
       await api('promote/' + item.id, {replace:true})
       modal.close()
       await refresh()
       notify('已替换，原图仍保留')
     })
-    $('#use').onclick = guard(async () => {
+    if ($('#use')) $('#use').onclick = guard(async () => {
       let label
       if (generated) {
         const result = await api('promote/' + item.id, {})
         label = result.duplicate ? '参考库中已有这张图片' : '已保存到长期参考库'
       } else {
         await api('update/' + current.id, {revision:current.revision,[item.active ? 'disable':'enable']:[item.id]})
-        label = item.active ? '已停用，原图仍保留' : '已启用'
+        label = item.active ? '已从集合移除，原图仍保留' : '已启用'
       }
       modal.close()
       await refresh()

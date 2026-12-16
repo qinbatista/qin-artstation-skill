@@ -269,11 +269,24 @@ details a{margin:8px 8px 0 0}
 dialog code{font-size:13px;color:#b9e3ff;background:var(--soft);display:block;padding:10px;border-radius:6px;overflow-wrap:anywhere;font-weight:400}
 dialog label+p{margin-top:16px}
 footer{justify-content:flex-end;flex-wrap:wrap;margin-top:18px}
-.large{width:min(1040px,94vw)}
+.imageDialog{
+  width:fit-content;min-width:min(420px,94vw);max-width:min(1040px,94vw);
+  padding:8px 14px 14px;background:#101925;border-radius:14px;
+}
+.imageDialog .dialogTitle{contain:inline-size;justify-content:flex-start;margin:0 -5px 0 0}
+.imageDialog #modalTitle{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:16px}
+.imageDialog .dialogTitle small{flex:none;font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.imageDialog .close{margin-left:auto}
+.previewActions{display:flex;align-items:center;gap:3px;margin:0 0 8px -8px;flex-wrap:wrap}
+.previewActions .square{color:#c2d4e8}
+.previewActions .square:hover{background:#adcfff1a;color:white}
+.previewActions .remove:hover{color:var(--danger);background:#ff829b1c}
+.previewActions svg,.imageDialog .close svg{width:20px;height:20px}
+#previewExtras{width:min(290px,100vw - 24px)}
+#previewExtras a{white-space:normal;text-align:left}
+#previewExtras details{margin:0;padding:10px 12px;overflow-wrap:anywhere}
 .viewer{display:flex;justify-content:center;border-radius:5px;overflow:hidden;background:var(--checks)}
-.viewer img{display:block;max-width:100%;max-height:calc(100dvh - 240px);object-fit:contain}
-.fileinfo{margin-top:12px;flex-wrap:wrap}
-.fileinfo strong{overflow-wrap:anywhere;min-width:0}
+.viewer img{display:block;max-width:100%;max-height:max(100px,calc(100dvh - 66px - 2 * var(--control)));object-fit:contain}
 .deletePreview{display:flex;align-items:center;gap:14px;margin:12px 0;overflow-wrap:anywhere}
 .deletePreview img{width:80px;height:86px;object-fit:contain;background:var(--checks);border-radius:8px;flex:none}
 #confirmDelete{background:#922d40;border-color:#c34d5c;color:white}
