@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import tempfile
+from threading import Barrier, Event
 import unittest
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
@@ -13,6 +14,7 @@ from zipfile import ZipFile
 from PIL import Image
 from psd_tools import PSDImage
 
+import station
 from artstation import panels, toolkit
 from artstation.codex_panel import Codex, generated_bytes
 from artstation.library import Library, ROOT
@@ -60,7 +62,7 @@ class PanelTests(unittest.TestCase):
         self.key = panels.add(self.lib, self.data, "商店.png")["id"]
 
     def execute(self, resume=False):
-        panels.process(self.lib, self.key, panels.claim(self.lib, self.key, resume), self.renderer)
+        panels.process(self.lib, self.key, panels.claim(self.lib, self.key, resume), self.renderer, workers=1)
 
     def test_same_name_screens_keep_their_own_components(self):
         other = panels.add(self.lib, fixture("blue"), "商店.png")["id"]
@@ -171,7 +173,7 @@ class PanelTests(unittest.TestCase):
             return draw(*args)
 
         with patch.object(self.renderer, "generate", pause_after_first):
-            panels.process(self.lib, self.key, token, self.renderer)
+            panels.process(self.lib, self.key, token, self.renderer, workers=1)
         saved = panels.get(self.lib, self.key)
         self.assertEqual(saved["state"], "paused")
         self.assertTrue(saved["parts"][0]["available"])
@@ -219,6 +221,123 @@ class PanelTests(unittest.TestCase):
         Image.new("RGB", (99, 52)).save(data, "PNG")
         with self.assertRaisesRegex(ValueError, "透明背景"):
             panels.art_info(data.getvalue(), sample, panel)
+
+    def test_instance_budget_counts_art_separately_from_labels_and_reuse(self):
+        button, label = self.renderer.analyze(self.data, None)[1:]
+        copy = dict(button, name="实例", reuseOf=button["name"])
+        plan = [button, label] + [copy] * 254
+        self.assertEqual(len(panels.validate_plan(plan, 65, 49)), 256)
+        with self.assertRaisesRegex(ValueError, "256"):
+            panels.validate_plan(plan + [label], 65, 49)
+        with self.assertRaisesRegex(ValueError, "64"):
+            panels.validate_plan([button] * 65, 65, 49)
+        groups = [dict(copy, groupPath=[str(i)] * 8) for i in range(114)]
+        with self.assertRaisesRegex(ValueError, "图层"):
+            panels.validate_plan([button, *groups], 65, 49)
+
+    def test_cli_checks_plan_before_claiming_or_requesting_generation(self):
+        plan = self.root / "plan.json"
+        args = station.parser().parse_args(["--cache", str(self.root), "panel-run", self.key, "--plan", str(plan)])
+        self.assertEqual(args.workers, 3)
+        panel = panels.get(self.lib, self.key, paths=True)
+        spec = dict(sourceSha256=panel["sha"], parts=Renderer().analyze(self.data, None))
+        with patch("artstation.codex_panel.Codex", return_value=self.renderer):
+            for invalid in (None, [], dict(spec, extra=1), dict(spec, sourceSha256="0"*64), dict(spec, parts=[])):
+                plan.write_text(json.dumps(invalid))
+                with self.assertRaises(ValueError):
+                    station.main(args)
+            plan.write_text(json.dumps(spec))
+            Path(panel["path"]).write_bytes(fixture("purple"))
+            with self.assertRaisesRegex(ValueError, "原图内容已改变"):
+                station.main(args)
+            self.assertEqual(panels.get(self.lib, self.key)["state"], "draft")
+            self.assertFalse(self.renderer.calls)
+            Path(panel["path"]).write_bytes(self.data)
+            original = self.renderer.assets[1]
+            self.renderer.assets[1] = self.data
+            with self.assertRaisesRegex(ValueError, "独立生成"):
+                station.main(args)
+            self.assertCountEqual(self.renderer.calls, [(name, self.data) for name in ("底层", "按钮")])
+            args.resume = True
+            with self.assertRaisesRegex(ValueError, "不能覆盖"):
+                station.main(args)
+            self.assertEqual(panels.get(self.lib, self.key)["state"], "failed")
+            args.plan = None
+            self.renderer.assets[1] = original
+            self.assertEqual(station.main(args)["state"], "ready")
+            self.assertEqual(self.renderer.calls[2:], [("按钮", self.data)])
+
+    def parallel_plan(self):
+        base, button, label = Renderer().analyze(self.data, None)
+        copy = dict(button, name="副本", x=20, reuseOf=button["name"])
+        other = dict(button, name="末项", x=25)
+        return dict(sourceSha256=panels.get(self.lib, self.key)["sha"], parts=[base, button, label, copy, other])
+
+    def test_parallel_render_commits_immediately_and_preserves_paint_order(self):
+        released = Event()
+        observed = []
+
+        def generate(data, panel, part):
+            self.assertEqual(data, self.data)
+            if part["order"] == 0:
+                self.assertTrue(released.wait(4))
+            if part["order"] == 4:
+                saved = panels.get(self.lib, self.key)
+                observed.extend(p["order"] for p in saved["parts"] if p.get("available"))
+                released.set()
+            return self.renderer.assets[part["order"] % 2]
+
+        plan = self.parallel_plan()
+        with patch.object(self.renderer, "generate", side_effect=generate) as draw:
+            panels.process(self.lib, self.key, panels.claim(self.lib, self.key), self.renderer, workers=2, plan=plan)
+        self.assertEqual(observed, [1, 3])
+        self.assertEqual(draw.call_count, 3)
+        result = panels.get(self.lib, self.key)
+        self.assertEqual(result["state"], "ready")
+        self.assertEqual([p["name"] for p in result["parts"]], [p["name"] for p in plan["parts"]])
+        button, copy = (result["parts"][i] for i in (1, 3))
+        self.assertEqual(button["sha"], copy["sha"])
+        self.assertNotEqual(button["frame"], copy["frame"])
+
+    def test_parallel_pause_and_failure_drain_started_work_only(self):
+        for state in ("paused", "failed"):
+            with self.subTest(state=state):
+                key = panels.add(self.lib, self.data, "parallel.png")["id"]
+                arrived = Barrier(2, timeout=4)
+                release = Event()
+                save = panels.save_art
+
+                def generate(data, panel, part):
+                    arrived.wait()
+                    if part["order"] == 1:
+                        self.assertTrue(release.wait(4))
+                    return self.renderer.assets[part["order"]]
+
+                def complete(library, panel, part, data, token):
+                    if part["order"] == 0:
+                        if state == "paused":
+                            panels.pause(self.lib, key)
+                        release.set()
+                        if state == "failed":
+                            raise ValueError("测试失败")
+                    self.assertEqual(panels.get(self.lib, key)["state"], "generating")
+                    save(library, panel, part, data, token)
+
+                token = panels.claim(self.lib, key)
+                with patch.object(self.renderer, "generate", side_effect=generate) as draw, patch.object(panels, "save_art", complete):
+                    if state == "failed":
+                        with self.assertRaisesRegex(ValueError, "测试失败"):
+                            panels.process(self.lib, key, token, self.renderer, workers=2, plan=self.parallel_plan())
+                    else:
+                        panels.process(self.lib, key, token, self.renderer, workers=2, plan=self.parallel_plan())
+                self.assertEqual(draw.call_count, 2)
+                partial = panels.get(self.lib, key)
+                self.assertEqual(partial["state"], state)
+                self.assertEqual([p["order"] for p in partial["parts"] if p.get("available")], [1, 3] if state == "failed" else [0, 1, 3])
+                with patch.object(self.renderer, "generate", return_value=self.renderer.assets[0]) as draw:
+                    panels.process(self.lib, key, panels.claim(self.lib, key, True), self.renderer, workers=2)
+                self.assertCountEqual([call.args[2]["order"] for call in draw.call_args_list], [0, 4] if state == "failed" else [4])
+                self.assertEqual(panels.get(self.lib, key)["state"], "ready")
 
     def test_library_link_and_custom_locations(self):
         lib = Library(config={"cache": self.root, "panels": self.root / "sources", "splits": self.root / "output"})

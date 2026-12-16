@@ -1,15 +1,18 @@
 """Full UI sources, ordered component plans and resumable Codex runs."""
+from collections import defaultdict, deque
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from hashlib import sha256
 import json
 import os
 import re
 import time
 
-from . import layers
+from . import layers, photoshop
 from .library import clean, one, original, uid
 
 ROLES = ("background", "panel", "button", "icon", "illustration", "label")
 ACTIVE = ("planning", "generating")
+WORKERS = range(1, 7)
 
 
 def add(library, data, name, image=None):
@@ -142,8 +145,8 @@ def get(library, key, *, paths=False):
 
 
 def validate_plan(plan, width, height):
-    if not isinstance(plan, list) or not 1 <= len(plan) <= 64:
-        raise ValueError("组件清单数量应在 1 至 64 之间")
+    if not isinstance(plan, list) or not 1 <= len(plan) <= 256:
+        raise ValueError("组件清单数量应在 1 至 256 之间")
     result = []
     for part in plan:
         if not isinstance(part, dict) or part.get("role") not in ROLES:
@@ -154,28 +157,41 @@ def validate_plan(plan, width, height):
         if not (0 < w <= width * 2 and 0 < h <= height * 2 and -w < x < width and -h < y < height):
             raise ValueError("组件未落在原图画布上")
         role = part["role"]
-        name = clean(part["name"], 80, True)
-        description = clean(part["description"], 1200, True)
+        name = clean(part.get("name"), 80, True)
+        description = clean(part.get("description"), 1200, True)
         text = clean(part.get("text", ""), 250, role == "label")
         if any(ord(c) < 32 and c not in "\n\t" for c in name + text):
             raise ValueError("组件文字无效")
         spec = dict(name=name, role=role, description=description, text=text, x=x, y=y, w=w, h=h)
         if "groupPath" in part:
             spec["groupPath"] = layers.group_path(part["groupPath"])
-        if part.get("reuseOf"):
-            matches = [p for p in result if p["name"] == part["reuseOf"]]
+        reuse = clean(part.get("reuseOf", ""), 80)
+        if reuse:
+            matches = [p for p in result if p["name"] == reuse]
             if len(matches) != 1 or role in ("label", "background") or matches[0].get("reuseOf") or any(
                     matches[0][k] != spec[k] for k in ("role", "w", "h")):
                 raise ValueError("复用组件必须绑定先前唯一且同类型、同尺寸的原件")
             spec["reuseOf"] = result.index(matches[0]) + 1
         if role == "label":
             color = part.get("color", "")
-            spec["color"] = color if re.fullmatch(r"#[a-fA-F0-9]{6}", color) else "#ffffff"
+            spec["color"] = color if isinstance(color, str) and re.fullmatch(r"#[a-fA-F0-9]{6}", color) else "#ffffff"
             spec["fontSize"] = max(1, round(h * (1.3 if text.isascii() else 1.08) / len(text.splitlines())))
         result.append(spec)
-    if not any(p["role"] != "label" for p in result):
-        raise ValueError("未识别到可生成的视觉组件")
+    originals = sum(p["role"] != "label" and "reuseOf" not in p for p in result)
+    if not 1 <= originals <= 64:
+        raise ValueError("独立生成的视觉组件数量应在 1 至 64 之间")
+    rows = layers.generated_tree((dict(part, id=i) for i, part in enumerate(result)), {})
+    if len(rows) + 1 > photoshop.MAX_LAYERS:
+        raise ValueError("组件和图层组总数超过 PSD 图层上限")
     return result
+
+
+def supplied_plan(panel, plan):
+    if panel["parts"]:
+        raise ValueError("已有组件清单，不能覆盖。继续原任务请仅使用 --resume")
+    if not isinstance(plan, dict) or set(plan) != {"sourceSha256", "parts"} or plan["sourceSha256"] != panel["sha"]:
+        raise ValueError("请提供与原图 SHA-256 匹配的组件清单 sourceSha256 和 parts")
+    return validate_plan(plan["parts"], panel["width"], panel["height"])
 
 
 def art_info(data, part, source):
@@ -248,38 +264,76 @@ def save_art(library, panel, part, data, token):
 
 
 def should_pause(library, key, token):
-    with library.connect(True) as db:
-        row = one(db, "SELECT stop FROM ui_panels WHERE id=? AND run=?", (key, token))
-        if row["stop"]:
-            db.execute("UPDATE ui_panels SET state='paused',stop=0,run=NULL,owner=NULL WHERE id=?", (key,))
-        return bool(row["stop"])
+    with library.connect() as db:
+        return bool(one(db, "SELECT stop FROM ui_panels WHERE id=? AND run=?", (key, token))["stop"])
 
 
-def process(library, key, token, renderer):
+def generate_parts(library, panel, data, token, renderer, workers):
+    # Keep writes on the coordinator. Placement order is fixed by the saved plan.
+    originals = deque()
+    copies = defaultdict(list)
+    for part in panel["parts"]:
+        if part["role"] == "label" or "sha" in part:
+            continue
+        if "reuseOf" in part:
+            source = panel["parts"][part["reuseOf"] - 1]
+            copies[source["id"]].append(part)
+        else:
+            originals.append(part)
+    for part in panel["parts"]:
+        if "sha" in part and part["id"] in copies:
+            asset = asset_bytes(library, part["id"])
+            for instance in copies[part["id"]]:
+                save_art(library, panel, instance, asset, token)
+
+    pending = {}
+    failure = None
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        while pending or originals:
+            while originals and len(pending) < workers:
+                if should_pause(library, panel["id"], token):
+                    originals.clear()
+                    break
+                if any(future.done() for future in pending):
+                    break
+                part = originals.popleft()
+                pending[pool.submit(renderer.generate, data, panel, part)] = part
+            if not pending:
+                break
+            done = wait(pending, return_when=FIRST_COMPLETED).done
+            for future in done:
+                part = pending.pop(future)
+                try:
+                    asset = future.result()
+                    save_art(library, panel, part, asset, token)
+                    for instance in copies[part["id"]]:
+                        save_art(library, panel, instance, asset, token)
+                except Exception as error:
+                    # Stop dispatch but finish recording any other paid requests in flight.
+                    failure = failure or error
+                    originals.clear()
+    if failure:
+        raise failure
+
+
+def process(library, key, token, renderer, *, workers=3, plan=None):
     try:
+        if type(workers) is not int or workers not in WORKERS:
+            raise ValueError("并行任务数应在 1 至 6 之间")
         panel = get(library, key)
         data = source_bytes(library, panel)
-        if should_pause(library, key, token):
-            return
-        if not panel["parts"]:
-            specs = validate_plan(renderer.analyze(data, panel), panel["width"], panel["height"])
+        specs = supplied_plan(panel, plan) if plan is not None else None
+        if not panel["parts"] and not should_pause(library, key, token):
+            if specs is None:
+                specs = validate_plan(renderer.analyze(data, panel), panel["width"], panel["height"])
             with library.connect(True) as db:
                 one(db, "SELECT id FROM ui_panels WHERE id=? AND run=?", (key, token))
                 db.executemany("INSERT INTO ui_parts(id,panel,seq,spec) VALUES(?,?,?,?)", [(uid(), key, index, json.dumps(spec, ensure_ascii=False)) for index, spec in enumerate(specs)])
                 db.execute("UPDATE ui_panels SET state='generating' WHERE id=?", (key,))
             panel = get(library, key)
-        for part in panel["parts"]:
-            if part["role"] == "label" or "sha" in part:
-                continue
-            if should_pause(library, key, token):
-                return
-            if part.get("reuseOf"):
-                asset = asset_bytes(library, panel["parts"][part["reuseOf"] - 1]["id"])
-            else:
-                asset = renderer.generate(data, panel, part)
-            save_art(library, panel, part, asset, token)
+        generate_parts(library, panel, data, token, renderer, workers)
         with library.connect(True) as db:
-            db.execute("UPDATE ui_panels SET state='ready',run=NULL,owner=NULL,stop=0 WHERE id=? AND run=?", (key, token))
+            db.execute("UPDATE ui_panels SET state=CASE WHEN stop THEN 'paused' ELSE 'ready' END,run=NULL,owner=NULL,stop=0 WHERE id=? AND run=?", (key, token))
     except Exception as error:
         message = str(error) if type(error) is ValueError else "拆图中断，请检查 Codex 登录、服务和输出文件"
         with library.connect(True) as db:

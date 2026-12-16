@@ -63,6 +63,8 @@ def parser():
     auto = sub.add_parser("panel-run", help="Send the original to Codex for analysis and complete image generation")
     auto.add_argument("id")
     auto.add_argument("--resume", action="store_true")
+    auto.add_argument("--workers", type=int, choices=range(1, 7), default=3, help="Maximum simultaneous component generations (default: 3)")
+    auto.add_argument("--plan", type=Path, help="Use a source-bound JSON plan instead of requesting analysis")
     sub.add_parser("panel-handoff").add_argument("id")
     sub.add_parser("panel-export").add_argument("id")
     sub.add_parser("panel-pack").add_argument("ids", nargs="+")
@@ -141,8 +143,17 @@ def main(args):
         case "panel":
             return panels.get(library, args.id, paths=True)
         case "panel-run":
+            plan = None
+            if args.plan is not None:
+                path = args.plan.expanduser()
+                if path.stat().st_size > 4 * 1024 * 1024:
+                    raise ValueError("组件清单不能超过 4 MB")
+                plan = json.loads(path.read_bytes())
+                panel = panels.get(library, args.id)
+                panels.source_bytes(library, panel)
+                panels.supplied_plan(panel, plan)
             token = panels.claim(library, args.id, args.resume)
-            panels.process(library, args.id, token, Codex(library.cache))
+            panels.process(library, args.id, token, Codex(library.cache), workers=args.workers, plan=plan)
             return panels.get(library, args.id, paths=True)
         case "panel-handoff":
             return toolkit.handoff(library, args.id)

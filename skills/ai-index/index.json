@@ -40,7 +40,7 @@
       "sources": ["artstation/panels.py", "artstation/photoshop.py", "artstation/layers.py", "artstation/exchange.py", "artstation/codex_panel.py", "artstation/toolkit.py", "artstation/splitting.py", "web/panels.js", "web/panels.css", "skills/ui-split"],
       "dependencies": [{"module":"library","reason":"Resolve original images and persist ordered components."}],
       "code_targets": [
-        {"id":"process","file":"artstation/panels.py","symbol":"process","anchor":"def process(library, key, token, renderer):","summary":"Recognize, generate and resume incomplete parts."},
+        {"id":"process","file":"artstation/panels.py","symbol":"process","anchor":"def process(library, key, token, renderer, *, workers=3, plan=None):","summary":"Check the source plan, generate unique artwork concurrently and resume incomplete parts."},
         {"id":"art","file":"artstation/panels.py","symbol":"art_info","anchor":"def art_info(data, part, source):","summary":"Place native textures from their painted bounds."},
         {"id":"codex","file":"artstation/codex_panel.py","symbol":"Codex.execute","anchor":"def execute(self, data, panel, prompt, planning):","summary":"Isolate a Codex plan or native image run."},
         {"id":"import","file":"artstation/layers.py","symbol":"import_document","anchor":"def import_document(library, raw, name):","summary":"Retain Photoshop originals and project layer slots onto the source canvas."},
