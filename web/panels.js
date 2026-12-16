@@ -12,6 +12,16 @@ const splitter = $('#splitter')
 let running, version = 0
 const active = state => ['planning', 'generating'].includes(state)
 
+// At the end of the list, keep the viewport from snapping up as a panel closes.
+let foldOffset = 0
+function preserveFoldPosition() {
+  foldOffset = Math.max(0, window.scrollY)
+  splitter.style.setProperty('--fold-offset', foldOffset + 'px')
+}
+window.addEventListener('scroll', () => {
+  if (!splitter.hidden && window.scrollY < foldOffset) preserveFoldPosition()
+})
+
 async function copy(id) {
   try { await navigator.clipboard.writeText(id); notify('已复制 ID') }
   catch { notify('ID　'+id) }
@@ -61,6 +71,7 @@ function createScreen(summary) {
   try { expanded(sessionStorage.getItem(foldKey) !== 'closed') }
   catch { expanded(true) }
   fold.onclick = () => {
+    if (!body.inert) preserveFoldPosition()
     expanded(body.inert)
     if (!body.inert) load()
     else if (location.hash === '#' + id) history.replaceState(null, '', '/panels')
