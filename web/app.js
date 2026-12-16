@@ -8,7 +8,6 @@ const glyphs = {
   close: 'M6 6l12 12M18 6 6 18',
   edit: 'M4 20l5-1L21 7l-4-4L5 15zM14 6l4 4',
   history: 'M3 4v5h5M3.4 9A9 9 0 1 1 4 16M12 7v5l3 2',
-  spark: 'M10 5q1 8 8 8-7 1-8 9-1-8-8-9 7 0 8-8ZM18 2v6M15 5h6',
   split: 'M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z',
   chevron: 'M6 9l6 6 6-6',
   more: 'M5 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2M12 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2M19 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2',
@@ -76,10 +75,6 @@ function handoff(text, title) {
 function libraryHint() {
   return settings.cacheOverride ? `本次使用独立资料库，所有 station.py 命令请在子命令前加 --cache，路径为 ${JSON.stringify(settings.cacheOverride)}。` : ''
 }
-function task(job) {
-  handoff(`请按 skills/artstation/SKILL.md 执行生图任务 ${job}。${libraryHint()}请按任务快照的顺序使用本次选中的参考图。只使用我已授权的生成方式，完成后把原图登记回这个任务。`, '交给 Codex 生图')
-}
-
 function editor(current) {
   popup(current ? '编辑画风' : '新建画风', `<form id="editor">
     <label>名称<input required autofocus name="name" maxlength="80" value="${esc(current?.name || '')}"></label>
@@ -94,66 +89,6 @@ function editor(current) {
     select(result.id)
   })
 }
-function generator(edit=null) {
-  const current = style
-  const refs = current.images.filter(i => i.kind === 'reference' && i.active)
-  const count = refs.length
-  const limit = settings.agentLimit || 5
-  const ordered = edit ? [edit, ...refs.filter(i => i.id !== edit.id)] : refs
-  const chosen = new Set(ordered.slice(0,limit).map(i => i.id))
-  const inputs = ordered.map(i => `<button type="button" data-input="${i.id}" title="${esc(i.name)}"
-      aria-pressed="${chosen.has(i.id)}" aria-label="${esc(i.name)}" ${i.id === edit?.id ? 'disabled' : ''}>
-      <img loading="lazy" src="/api/thumb/${i.id}" alt=""></button>`).join('')
-  popup(edit ? '修订参考图' : '生成新图', `<form id="generator">
-    ${edit ? `<div class="editSource"><img src="/api/thumb/${edit.id}" alt="待修改原图"><p>确认后才替换原图。</p></div>` : ''}
-    <label>生成方式<select name="engine" id="engine"><option value="agent">交给 Codex</option>
-    <option value="pattern" ${count && !edit ? '' : 'disabled'}>本地纹样</option>
-    <option value="local" ${settings.local ? '' : 'disabled'}>本机模型${settings.local ? '' : '（未连接）'}</option></select></label>
-    <div id="sourceSet"><div class="line"><b>参考图</b><small id="pickCount"></small></div>
-      <div class="sourceGrid">${inputs}</div></div>
-    <p id="engineHint"></p>
-    <label><span id="promptLabel"></span><textarea name="prompt" rows="4" required maxlength="3000" autofocus></textarea></label>
-    <footer><button class="primary" id="go"></button></footer></form>`)
-  function updateCount() {
-    $('#pickCount').textContent = '已选 ' + chosen.size + ' / ' + limit
-  }
-  updateCount()
-  $('#sourceSet').onclick = event => {
-    const b = event.target.closest('[data-input]')
-    if (!b || b.disabled) return
-    const id = b.dataset.input
-    if (chosen.has(id)) chosen.delete(id)
-    else if (chosen.size >= limit) return notify('已选满，请先取消一张')
-    else chosen.add(id)
-    b.setAttribute('aria-pressed', chosen.has(id))
-    updateCount()
-  }
-  $('#engine').onchange = () => {
-    const agent = $('#engine').value === 'agent'
-    const pattern = $('#engine').value === 'pattern'
-    $('#sourceSet').hidden = !agent || !count
-    $('#engineHint').textContent = agent ? '创建后复制指令给 Codex。' :
-      pattern ? '从参考图生成镜像纹样。' : '使用本机绘图服务。'
-    $('#promptLabel').textContent = pattern ? '纹样种子' : '画面描述'
-    $('#generator textarea').placeholder = pattern ? '任意文字' : ''
-    $('#go').textContent = agent ? '创建任务' : '开始生成'
-  }
-  $('#engine').onchange()
-  $('#generator').onsubmit = guard(async event => {
-    event.preventDefault()
-    const body = Object.fromEntries(new FormData(event.target))
-    if (edit) body.edit = edit.id
-    if (body.engine === 'agent') {
-      if (count && !chosen.size) throw new Error('请至少选一张参考图')
-      body.selected = ordered.filter(i => chosen.has(i.id)).map(i => i.id)
-    }
-    const result = await api('generate/' + current.id, body)
-    if (body.engine === 'agent') task(result.id)
-    else modal.close()
-    await refresh()
-  })
-}
-
 function select(id) {
   if (location.hash === '#' + id) return guard(() => refresh(true))()
   location.hash = id
@@ -199,19 +134,10 @@ function card(item) {
     <img alt="${esc(item.name)}" src="/api/thumb/${item.id}" loading="lazy">${disabled}</button>
     <button data-split="${item.id}" class="square" title="拆图" aria-label="拆图 ${esc(item.name)}">${icon('split')}</button></div>`
 }
-function jobCard(job) {
-  const pending = job.state === 'pending'
-  const state = {pending:'等待回填', running:'正在生成', failed:'未完成'}[job.state]
-  return `<div class="job"><b>${engines[job.engine]} · ${state}</b>
-    <p title="${esc(job.prompt)}">${esc(job.prompt)}</p>${job.error ? '<small>' + esc(job.error) + '</small>' : ''}
-    <div class="actions">${pending ? `<button data-task="${job.id}">指令</button><button data-finish="${job.id}">回填</button>` : ''}
-    <button class="plain" data-cancel="${job.id}">${job.state === 'running' ? '停止收录' : '取消任务'}</button></div></div>`
-}
 function render() {
   const refs = style.images.filter(i => i.kind === 'reference')
   const enabled = refs.filter(i => i.active)
   const selected = showDisabled ? refs : enabled
-  const jobs = style.jobs.filter(j => !j.result && j.state !== 'cancelled')
   const outputs = style.images.filter(i => i.kind === 'generated').reverse()
   $('#styleName').textContent = style.name
   $('#copyStyle span').textContent = 'ID ' + style.id
@@ -222,8 +148,6 @@ function render() {
   $('#refs').className = 'grid sources ' + galleryShape(selected)
   $('#refs').innerHTML = selected.length ? selected.map(card).join('') :
     `<button class="dropbox" title="PNG、JPG、WebP · 最大 32 MB">${icon('plus')}添加参考图</button>`
-  $('#pending').hidden = !jobs.length
-  $('#pending').innerHTML = jobs.map(jobCard).join('')
   $('#records').hidden = !outputs.length
   $('#results').className = 'grid results ' + galleryShape(outputs)
   $('#results').innerHTML = outputs.map(card).join('')
@@ -276,7 +200,7 @@ async function refresh(force=false) {
   }
 }
 
-async function upload(files, job=null) {
+async function upload(files) {
   const id = style.id
   const list = Array.from(files)
   if (!list.length) return
@@ -285,27 +209,23 @@ async function upload(files, job=null) {
   for (const file of list) {
     notify('正在导入 ' + file.name)
     try {
-      const route = job ? 'finish/' + job : 'upload/' + id
-      const saved = await api(route + '?name=' + encodeURIComponent(file.name), file)
+      const saved = await api('upload/' + id + '?name=' + encodeURIComponent(file.name), file)
       if (saved.duplicate) duplicates++
       else added++
     } catch (error) { errors.push(file.name + ' ' + error.message) }
   }
   await refresh()
-  if (added && style?.id === id) {
-    const target = job ? 'results' : 'refs'
-    if ($('#' + target).hidden) $('[aria-controls="' + target + '"]').click()
-  }
+  if (added && style?.id === id && $('#refs').hidden) $('[aria-controls="refs"]').click()
   const text = '已导入 ' + added + ' 张' + (duplicates ? '，跳过 ' + duplicates + ' 张重复图' : '')
   if (errors.length) popup(text, '<p>' + errors.map(esc).join('<br>') + '</p>')
   else notify(text)
 }
-function choose(job=null) {
+function choose() {
   const input = document.createElement('input')
   input.type = 'file'
   input.accept = 'image/png,image/jpeg,image/webp'
-  input.multiple = !job
-  input.onchange = guard(() => upload(input.files, job))
+  input.multiple = true
+  input.onchange = guard(() => upload(input.files))
   input.click()
 }
 
@@ -320,12 +240,10 @@ function view(item) {
     ${job ? `<details><summary>提示词 · ${engines[job.engine]}</summary><p>${esc(job.prompt)}</p></details>` : ''}
     ${history.length ? '<details><summary>拆图记录 · ' + history.length + '</summary>' + history.map(s =>
       `<a href="/api/zip/${s.id}" download>${icon('download')}${s.total} 块 · ${new Date(s.created*1000).toLocaleString()}</a>`).join('') + '</details>' : ''}
-    <footer>${!generated && item.active ? '<button id="revise">修订参考图</button>' : ''}
-    ${job?.edit ? '<button id="replace">替换原参考图</button>' : ''}<button id="use">${generated ? '设为参考图' : item.active ? '停用参考图' : '重新启用'}</button>
+    <footer>${job?.edit ? '<button id="replace">替换原参考图</button>' : ''}<button id="use">${generated ? '设为参考图' : item.active ? '停用参考图' : '重新启用'}</button>
     <a href="/api/file/${item.id}" download="${item.id}.${item.ext}">${icon('download')}原图</a>
     <button class="primary" id="slice">${icon('split')}拆图</button></footer>`, 'large')
   $('#slice').onclick = guard(() => split(item))
-  if ($('#revise')) $('#revise').onclick = () => generator(item)
   if ($('#replace')) $('#replace').onclick = guard(async () => {
     await api('promote/' + item.id, {replace:true})
     modal.close()
@@ -351,19 +269,13 @@ async function split(item) {
   location.href = '/panels#' + panel.id
 }
 
-$('#refs').onclick = $('#results').onclick = $('#pending').onclick = guard(async event => {
+$('#refs').onclick = $('#results').onclick = guard(async event => {
   const button = event.target.closest('button')
   if (!button) return
   const d = button.dataset
   if (d.view || d.split) {
     const item = style.images.find(i => i.id === (d.view || d.split))
     return d.view ? view(item) : split(item)
-  }
-  if (d.task) return task(d.task)
-  if (d.finish) return choose(d.finish)
-  if (d.cancel) {
-    await api('cancel/' + d.cancel, {})
-    return refresh()
   }
   if (button.classList.contains('dropbox')) choose()
 })
@@ -375,7 +287,6 @@ $('#copyStyle').onclick = guard(() => copy(style.id))
 $('#history').onclick = () => popup('审查记录', style.reviews.map(r =>
   `<p class="notes">v${r.revision}　${esc(r.comment)}</p>`).join(''))
 $('#upload').onclick = () => choose()
-$('#generate').onclick = () => generator()
 $('#disabledRefs').onclick = () => {
   showDisabled = !showDisabled
   if ($('#refs').hidden) $('[aria-controls="refs"]').click()
@@ -398,7 +309,7 @@ $('#storage').onclick = () => {
     '<p>迁移前备份并复制原文件，修改 artstation.local.json 后重启。</p>')
 }
 $('#help').onclick = () => popup('使用指南', `
-  <p>拖入或粘贴参考图，点 ID 复制。</p>
+  <p>拖入或粘贴参考图。复制画风 ID，发给 Codex 生图。</p>
   <p>生成图可点「设为参考图」长期保存。</p>
   <p>打开图片，点「拆图」进入 UI 工作台。</p>`)
 

@@ -17,9 +17,9 @@ On Windows, create the environment with `py -3.12 -m venv .venv` and use `.venv\
 ## First collection
 
 1. Type any name and select **创建画风**. The suggestions only fill the name field. Add PNG, JPEG or WebP files by selecting, dropping or pasting them. Original bytes are preserved. Click the ID to copy it.
-2. Select **生成新图**. **交给 Codex** creates a task on disk. Choose up to five active originals for the built-in image tool. By default the first five are selected in import order, with the edit source first when revising an image. The collection can hold more. For an explicit CLI selection repeat `--reference IMAGE_ID` on `generate`. Paste the instruction into a conversation opened in this repository. An agent can inspect the task and return the original, or you can use **回填**. Preparing this style task keeps its files local. A text-only task can start an empty collection.
-3. **本地纹样** creates a deterministic mirrored pattern from reference pixels. Its text is a seed. **本机模型** supports prompt-based generation when a compatible local model is configured below. No model weights are bundled.
-4. Compare **生成记录** with the references directly above it. Click **图集**, **参考图** or **生成记录** to collapse or expand that area. The tab remembers the reference and history views separately for each collection. Open **⋯** for editing, reviews, inactive images, storage and help. **AI 审查** prepares a review request for Codex. Open a result and choose **设为参考图** to make a lasting copy. To revise a reference, open it and choose **修订参考图**. **替换原参考图** retires the old image only after approval. Restore it under **查看停用**.
+2. Give Codex the style ID and your request in this repository. For example, “用画风 ID `STYLE_ID` 生成一张黄昏花园的场景图，完成后登记到这个图集。” Replace `STYLE_ID` with the copied ID. If the server uses `--cache`, give Codex the same library path.
+3. **生成记录** shows completed images under the matching references, newest first. It appears after the first result arrives. Click **图集**, **参考图** or **生成记录** to collapse or expand that area. The tab remembers the reference and history views separately for each collection.
+4. Open **⋯** for editing, reviews, inactive images, storage and help. **AI 审查** prepares a review request for Codex. Ask Codex to revise a reference using the style ID and original filename. Open a result and choose **设为参考图** to keep it. For an approved revision, **替换原参考图** retires the old image. Restore it under **查看停用**.
 5. Choose **拆图** on an image or open [UI 拆图](http://127.0.0.1:8765/panels) to import a complete UI directly. You can drop or paste a screenshot without creating a collection.
 
 ## Full UI reconstruction
@@ -59,7 +59,9 @@ To use an existing local Stable Diffusion WebUI-compatible API, add the numeric 
 
 ## Automation
 
-Use the same environment as the server. Commands print JSON.
+Use the same environment and library as the server. Commands print JSON. By default, `generate` prepares a Codex task with up to five active originals in import order. Use `--edit IMAGE_ID` to put a revision source first. Repeat `--reference IMAGE_ID` to select specific inputs. Codex registers the original output with `finish`. The gallery displays results automatically.
+
+For local generation, `--engine pattern` creates a deterministic mirrored pattern from reference pixels using the prompt as a seed. `--engine local` uses the configured model. Both register their own results. No model weights are bundled.
 
 ```sh
 .venv/bin/python station.py create "Ink wash"
