@@ -76,10 +76,10 @@ function libraryHint() {
   return settings.cacheOverride ? `本次使用独立资料库，所有 station.py 命令请在子命令前加 --cache，路径为 ${JSON.stringify(settings.cacheOverride)}。` : ''
 }
 function editor(current) {
-  popup(current ? '编辑画风' : '新建画风', `<form id="editor">
-    <label>名称<input required autofocus name="name" maxlength="80" value="${esc(current?.name || '')}"></label>
-    <label>说明 <small>选填</small><textarea name="notes" rows="3" maxlength="2000">${esc(current?.notes || '')}</textarea></label>
+  popup(current ? '重命名图集' : '新建图集', `<form id="editor">
+    <input required autofocus name="name" aria-label="图集名称" placeholder="图集名称" autocomplete="off" value="${esc(current?.name || '')}">
     <footer><button class="primary">${current ? '保存' : '创建'}</button></footer></form>`)
+  if (current) $('#editor input').select()
   $('#editor').onsubmit = guard(async event => {
     event.preventDefault()
     const body = Object.fromEntries(new FormData(event.target))
@@ -96,6 +96,22 @@ function select(id) {
 function revealAlbum() {
   $('#styles [aria-current]')?.scrollIntoView({block:'nearest', inline:'nearest', container:'nearest'})
 }
+function albumIcon(ids) {
+  const tiles = ids.map(id => `<img src="/api/thumb/${id}" loading="lazy" alt="">`).join('')
+  return `<span class="albumIcon" aria-hidden="true">${tiles || icon('layers')}</span>`
+}
+// Keep long controls intact when a square tile would hide most of the image.
+$('#styles').addEventListener('load', ({target}) => {
+  if (!target.matches('.albumIcon img')) return
+  const ratio = target.naturalWidth / target.naturalHeight
+  if (ratio > 2 || ratio < .5) target.classList.add('fit')
+}, true)
+$('#styles').addEventListener('error', ({target}) => {
+  if (!target.matches('.albumIcon img')) return
+  const tile = target.parentElement
+  target.remove()
+  if (!tile.childElementCount) tile.innerHTML = icon('layers')
+}, true)
 // The album list changes its scroll axis when it moves above the gallery.
 new ResizeObserver(revealAlbum).observe($('#styles'))
 
@@ -178,8 +194,8 @@ async function refresh(force=false) {
     for (const s of data.styles) names.set(s.name, (names.get(s.name) || 0) + 1)
     $('#styles').innerHTML = data.styles.map(s => `
       <a href="#${s.id}" title="${esc(s.name)} · ${s.id}">
-        ${s.cover ? `<img src="/api/thumb/${s.cover}" loading="lazy" alt="">` : icon('layers')}
-        <span>${esc(s.name)}${names.get(s.name) > 1 ? `<small>${s.id}</small>` : ''}</span>
+        ${albumIcon(s.covers ?? (s.cover ? [s.cover] : []))}
+        <span class="albumLabel"><span>${esc(s.name)}</span>${names.get(s.name) > 1 ? `<small>${s.id}</small>` : ''}</span>
       </a>`).join('')
   }
   if (changed || id !== style?.id) {
@@ -298,9 +314,6 @@ $('#first').onsubmit = guard(async event => {
   event.preventDefault()
   const result = await api('create', {name:$('#firstName').value})
   select(result.id)
-})
-document.querySelectorAll('.examples button').forEach(b => {
-  b.onclick = () => { $('#firstName').value = b.textContent; $('#firstName').focus() }
 })
 $('#storage').onclick = () => {
   if (!settings) return

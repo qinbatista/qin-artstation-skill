@@ -59,6 +59,12 @@ def clean(value, limit, required=False):
     return value.strip()
 
 
+def album_name(value):
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("请输入图集名称")
+    return value.strip()
+
+
 def original(data):
     if not data or len(data) > MAX_BYTES:
         raise ValueError("单张图片需在 32 MB 以内")
@@ -131,7 +137,7 @@ class Library:
     def create(self, name, notes=""):
         style = uid()
         with self.connect(True) as db:
-            db.execute("INSERT INTO styles(id,name,notes) VALUES(?,?,?)", (style, clean(name, 80, True), clean(notes, 2000)))
+            db.execute("INSERT INTO styles(id,name,notes) VALUES(?,?,?)", (style, album_name(name), clean(notes, 2000)))
         return {"id": style}
 
     def listing(self):
@@ -139,9 +145,13 @@ class Library:
             rows = db.execute("""
               SELECT s.*, (SELECT id FROM images WHERE style=s.id AND kind='reference' AND active=1
               ORDER BY rowid DESC LIMIT 1) AS cover,
+              (SELECT json_group_array(id) FROM (
+                SELECT id FROM images WHERE style=s.id AND kind='reference' AND active=1
+                ORDER BY rowid LIMIT 4
+              )) AS covers,
               (SELECT count(*) FROM images WHERE style=s.id AND kind='reference' AND active=1) AS total
               FROM styles s ORDER BY s.rowid DESC""")
-            return [dict(row) for row in rows]
+            return [dict(row, covers=json.loads(row["covers"])) for row in rows]
 
     def show(self, style, paths=False):
         with self.connect() as db:
@@ -172,7 +182,7 @@ class Library:
                         self.read(item)
                     db.execute("UPDATE images SET active=? WHERE id=?", (active, image_id))
             db.execute("UPDATE styles SET name=?,notes=?,revision=revision+1 WHERE id=?",
-                       (current["name"] if name is None else clean(name, 80, True),
+                       (current["name"] if name is None else album_name(name),
                         current["notes"] if notes is None else clean(notes, 2000), style))
             if clean(comment, 2000):
                 db.execute("INSERT INTO reviews VALUES(?,?,?,?)", (style, revision, comment.strip(), int(time.time())))

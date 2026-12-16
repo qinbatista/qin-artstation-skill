@@ -81,6 +81,37 @@ class StationTests(unittest.TestCase):
             self.lib.update(other, 1, enable=[first["id"]])
         self.assertEqual(self.lib.show(other)["images"], [])
 
+    def test_album_name_does_not_define_identity(self):
+        name = '月光 / "Pool" <&> 🌙 ' + "a" * 81
+        other = self.lib.create(name)["id"]
+        self.lib.update(self.style, 1, name=name)
+        self.assertNotEqual(self.style, other)
+        self.assertEqual([s["name"] for s in self.lib.listing()], [name, name])
+        self.assertEqual(self.lib.show(self.style)["notes"], "Matte")
+        with self.assertRaises(ValueError):
+            self.lib.create("   ")
+        with self.assertRaises(ValueError):
+            self.lib.update(other, 1, name=" ")
+
+    def test_album_icon_tracks_first_four_active_references(self):
+        def covers():
+            return next(s["covers"] for s in self.lib.listing() if s["id"] == self.style)
+
+        self.assertEqual(covers(), [])
+        other = self.lib.create("UI 画风")["id"]
+        self.lib.add(other, fixture(), "other")
+        job = generation.prepare(self.lib, self.style, "first")
+        self.lib.add(self.style, fixture("pink"), "output", job=job)
+        self.assertEqual(covers(), [])
+        ids = []
+        for color in ("red", "blue", "white", "green", "orange"):
+            ids.append(self.lib.add(self.style, fixture(color), color)["id"])
+            self.assertEqual(covers(), ids[:4])
+        self.lib.update(self.style, 6, disable=[ids[1]])
+        self.assertEqual(covers(), [ids[0], *ids[2:]])
+        self.lib.update(self.style, 7, enable=[ids[1]])
+        self.assertEqual(covers(), ids[:4])
+
     def test_custom_storage_and_promotion(self):
         config = {name: str(self.root / name) for name in ("cache", "generated", "reference", "splits")}
         library = Library(config=config)

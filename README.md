@@ -16,7 +16,7 @@ On Windows, create the environment with `py -3.12 -m venv .venv` and use `.venv\
 
 ## First collection
 
-1. Type any name and select **创建画风**. The suggestions only fill the name field. Add PNG, JPEG or WebP files by selecting, dropping or pasting them. Original bytes are preserved. Click the ID to copy it.
+1. Enter any nonblank name and select **创建图集**. Use **＋** beside **图集** to add another collection. **⋯ → 重命名图集** changes the name while preserving the ID, notes and history. Add PNG, JPEG or WebP files by selecting, dropping or pasting them. The icon shows the first four active references in import order. Original bytes are preserved. Click the ID to copy it.
 2. Give Codex the style ID and your request in this repository. For example, “用画风 ID `STYLE_ID` 生成一张黄昏花园的场景图，完成后登记到这个图集。” Replace `STYLE_ID` with the copied ID. If the server uses `--cache`, give Codex the same library path.
 3. **生成记录** shows completed images under the matching references, newest first. It appears after the first result arrives. Click **图集**, **参考图** or **生成记录** to collapse or expand that area. The tab remembers the reference and history views separately for each collection.
 4. Open **⋯** for editing, reviews, inactive images, storage and help. **AI 审查** prepares a review request for Codex. Ask Codex to revise a reference using the style ID and original filename. Open a result and choose **设为参考图** to keep it. For an approved revision, **替换原参考图** retires the old image. Restore it under **查看停用**.

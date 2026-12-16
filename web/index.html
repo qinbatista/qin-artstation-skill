@@ -17,7 +17,7 @@
     <button class="plain square" popovertarget="tools" aria-label="更多操作" title="更多操作"><span data-icon="more"></span></button>
     <div id="tools" popover>
       <div id="styleTools" hidden>
-        <button id="editStyle"><span data-icon="edit"></span>编辑画风</button>
+        <button id="editStyle"><span data-icon="edit"></span>重命名图集</button>
         <button id="review"><span data-icon="review"></span>AI 审查</button>
         <button id="history"><span data-icon="history"></span>审查记录</button>
         <button id="disabledRefs"><span data-icon="eye"></span><span>查看停用</span></button>
@@ -30,8 +30,7 @@
 <main id="welcome" hidden>
   <section>
     <div class="cards" aria-hidden="true"><span></span></div>
-    <form id="first"><input id="firstName" aria-label="画风名称" required maxlength="80" placeholder="画风名称" autocomplete="off"><button class="primary"><span data-icon="plus"></span>创建画风</button></form>
-    <div class="examples"><button>UI 画风</button><button>游戏素材画风</button><button>科技画风</button></div>
+    <form id="first"><input id="firstName" aria-label="图集名称" required placeholder="图集名称" autocomplete="off"><button class="primary"><span data-icon="plus"></span>创建图集</button></form>
   </section>
 </main>
 <main id="workspace" hidden>
@@ -39,7 +38,7 @@
     <div class="panel albums">
       <div class="panelHeader">
         <h2><button class="fold" aria-expanded="true" aria-controls="styles" aria-label="图集"><span data-icon="chevron"></span><span>图集</span></button></h2>
-        <button id="create" class="plain square" title="新建画风" aria-label="新建画风"><span data-icon="plus"></span></button>
+        <button id="create" class="plain square" title="新建图集" aria-label="新建图集"><span data-icon="plus"></span></button>
       </div>
       <nav id="styles" aria-label="画风集合"></nav>
     </div>
