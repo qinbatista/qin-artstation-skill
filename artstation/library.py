@@ -1,77 +1,20 @@
 """SQLite owns relationships. Disk files keep the original bytes."""
-from contextlib import ExitStack, closing, contextmanager
+from contextlib import ExitStack
 from hashlib import sha256
 from io import BytesIO
 import json
 from pathlib import Path
 import secrets
-import sqlite3
 import time
 
 from PIL import Image, ImageOps
+
+from . import catalog
 
 ROOT = Path(__file__).resolve().parents[1]
 MAX_BYTES = 32 * 1024 * 1024
 MAX_PIXELS = 20_000_000
 EXTENSIONS = {"PNG": "png", "JPEG": "jpg", "WEBP": "webp"}
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS styles(
-    id TEXT PRIMARY KEY, name TEXT NOT NULL, notes TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1
-);
-CREATE TABLE IF NOT EXISTS deleted_styles(
-    style TEXT PRIMARY KEY NOT NULL REFERENCES styles
-);
-CREATE TABLE IF NOT EXISTS style_prompts(
-    style TEXT PRIMARY KEY REFERENCES styles, basis TEXT NOT NULL, text TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS images(
-    id TEXT PRIMARY KEY, style TEXT NOT NULL REFERENCES styles, kind TEXT NOT NULL,
-    name TEXT NOT NULL, ext TEXT NOT NULL, width INTEGER, height INTEGER, sha TEXT NOT NULL,
-    active INTEGER NOT NULL DEFAULT 1, created INTEGER NOT NULL,
-    CHECK(kind IN ('reference','generated'))
-);
-CREATE INDEX IF NOT EXISTS style_images ON images(style,kind);
-CREATE UNIQUE INDEX IF NOT EXISTS reference_sha ON images(style,sha) WHERE kind='reference';
-CREATE TABLE IF NOT EXISTS jobs(
-    id TEXT PRIMARY KEY, style TEXT NOT NULL REFERENCES styles, engine TEXT NOT NULL,
-    prompt TEXT NOT NULL, snapshot TEXT NOT NULL, state TEXT NOT NULL, error TEXT,
-    result TEXT UNIQUE REFERENCES images, created INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS style_jobs ON jobs(style);
-CREATE TABLE IF NOT EXISTS job_steps(
-    job TEXT NOT NULL REFERENCES jobs, created INTEGER NOT NULL,
-    name TEXT NOT NULL, detail TEXT NOT NULL, prompt TEXT NOT NULL, kind TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS steps_by_job ON job_steps(job);
-CREATE TABLE IF NOT EXISTS job_rounds(
-    job TEXT NOT NULL REFERENCES jobs, number INTEGER NOT NULL, created INTEGER NOT NULL,
-    sentPrompt TEXT NOT NULL, checkPrompt TEXT NOT NULL, feedback TEXT NOT NULL,
-    verdict TEXT NOT NULL CHECK(verdict IN ('retry','accepted','unchecked')),
-    nextPrompt TEXT NOT NULL, sha TEXT NOT NULL, ext TEXT NOT NULL,
-    PRIMARY KEY(job, number)
-);
-CREATE TABLE IF NOT EXISTS reviews(
-    style TEXT NOT NULL REFERENCES styles, revision INTEGER, comment TEXT NOT NULL, created INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS splits(
-    id TEXT PRIMARY KEY, image TEXT NOT NULL REFERENCES images, total INTEGER NOT NULL, created INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS image_splits ON splits(image);
-
-CREATE TABLE IF NOT EXISTS ui_panels(
- id TEXT PRIMARY KEY, name TEXT NOT NULL, sha TEXT NOT NULL, ext TEXT NOT NULL,
- width INTEGER NOT NULL, height INTEGER NOT NULL, image TEXT REFERENCES images,
- state TEXT NOT NULL DEFAULT 'draft', run TEXT, owner INTEGER, stop INTEGER DEFAULT 0,
- error TEXT, created INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS ui_parts(
- id TEXT PRIMARY KEY, panel TEXT NOT NULL REFERENCES ui_panels, seq INTEGER NOT NULL,
- spec TEXT NOT NULL, art TEXT, UNIQUE(panel,seq)
-);
-CREATE TABLE IF NOT EXISTS ui_layouts(
- panel TEXT PRIMARY KEY REFERENCES ui_panels, revision INTEGER NOT NULL, data TEXT NOT NULL
-);
-"""
 
 
 def clean(value, limit, required=False):
@@ -161,19 +104,14 @@ class Library:
         if self.sd_port is not None and (type(self.sd_port) is not int or not 1 <= self.sd_port <= 65535):
             raise ValueError("sd_port 必须是本机有效端口")
         self.database = self.cache / "remote-library" / "library.sqlite3"
-        self.database.parent.mkdir(parents=True, exist_ok=True)
-        with closing(sqlite3.connect(self.database, timeout=10)) as db:
-            db.execute("PRAGMA journal_mode=WAL")
-            db.executescript(SCHEMA)
+        catalog.initialize(self.database)
 
-    @contextmanager
     def connect(self, write=False):
-        with closing(sqlite3.connect(self.database, timeout=10)) as db:
-            db.row_factory = sqlite3.Row
-            db.execute("PRAGMA foreign_keys=ON")
-            with db:
-                db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
-                yield db
+        return catalog.connect(self.database, write)
+
+    def execute(self, action, key=None, body=None, *, web=False):
+        from . import gallery
+        return gallery.execute(self, action, key, body if body is not None else {}, web=web)
 
     def path(self, item):
         if item["kind"] == "source":

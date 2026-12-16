@@ -82,7 +82,7 @@ class Handler(BaseHTTPRequestHandler):
                 if action == "input":
                     image = parse_qs(url.query, max_num_fields=1)["image"][0]
                     with self.server.image_slots:
-                        return self.thumbnail(generation.preview_input(self.library, key, image))
+                        return self.thumbnail(self.library.execute(action, key, {"image": image}, web=True))
                 return self.get_resource(action, key)
             length = int(self.headers.get("Content-Length", "-1"))
             maximum = photoshop.MAX_DOCUMENT if action == "panel" else MAX_BYTES if action in ("upload", "finish", "layer") else 128 * 1024
@@ -106,7 +106,7 @@ class Handler(BaseHTTPRequestHandler):
             if action in ("upload", "finish"):
                 name = parse_qs(url.query, max_num_fields=4).get("name", ["image"])[0]
                 with self.server.image_slots:
-                    return self.json(gallery.upload(self.library, action, key, data, name))
+                    return self.json(self.library.execute(action, key, dict(data=data, name=name), web=True))
             body = json.loads(data)
             if not isinstance(body, dict):
                 raise ValueError("无效参数")
@@ -155,10 +155,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_bytes(toolkit.bundle(library, key), "application/zip", filename=f"UI-{key}.zip")
             case "styles" | "gallery":
                 paths = {k: str(v) for k, v in library.roots.items()}
-                data = gallery.query(library, action) if action == "gallery" else dict(styles=library.listing(), agentLimit=generation.AGENT_LIMIT)
+                data = library.execute(action, web=True) if action == "gallery" else dict(styles=library.listing(), agentLimit=generation.AGENT_LIMIT)
                 return self.json(dict(data, local=bool(library.sd_port), paths=paths, cacheOverride=library.cache_override))
             case "style" | "results" | "job":
-                return self.json(gallery.query(library, action, key))
+                return self.json(library.execute(action, key, web=True))
             case "file" | "thumb":
                 with self.server.image_slots:
                     item = library.image(key)

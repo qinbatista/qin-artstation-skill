@@ -1,0 +1,11 @@
+[
+  "artstation/__init__.py",
+  "artstation/catalog.py",
+  "artstation/library.py",
+  "artstation/generation.py",
+  "artstation/gallery.py",
+  "artstation/commands.py",
+  "web/app.css",
+  "web/common.js",
+  "web/gallery.js"
+]

@@ -38,7 +38,7 @@ Imports, inspection and export run locally. **Codex 自动拆图** requires a si
 
 | Default path | Contents |
 | --- | --- |
-| `Cache/remote-library/` | SQLite catalog including collection IDs, reviews, snapshots and job status |
+| `Cache/remote-library/library.sqlite3` | Local SQLite database for collection IDs, references, style prompts, reviews, frozen jobs and verification rounds |
 | `Cache/remote-styles/` | Original and promoted references, including inactive ones, and job-only edit originals under each style's `inputs/` |
 | `Cache/remote-panels/` | Imported UI originals and manually added PNGs |
 | `Cache/temp-generated/` | Temporary originals returned by generation jobs |
@@ -65,6 +65,10 @@ To use an existing local Stable Diffusion WebUI-compatible API, add the numeric 
 ## Automation
 
 Use the same environment and library as the server. Commands print JSON. By default, `generate` prepares a Codex task with up to five active originals in import order. Use `--edit IMAGE_ID` to put a revision source first. Repeat `--reference IMAGE_ID` to select specific inputs. Codex registers the original output with `finish`. The gallery displays results automatically.
+
+### Reuse the gallery
+
+The [portable manifest](artstation/portable.json) lists the gallery modules to copy together. Keep the relative paths and install Pillow. The Python entry point is `artstation.library.Library(cache)`. It creates an empty local SQLite database on first use and upgrades compatible older libraries on open. [Shared commands](artstation/commands.py) call `Library.execute`. A host can provide its own storage and navigation without editing these modules. Keep the database, local settings and artwork outside the source bundle.
 
 ### Learn a collection's style
 

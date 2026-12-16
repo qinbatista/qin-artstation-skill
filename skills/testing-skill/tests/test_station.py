@@ -8,6 +8,7 @@ from io import BytesIO
 import json
 import os
 from pathlib import Path
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -19,7 +20,7 @@ from zipfile import ZipFile
 from PIL import Image
 from psd_tools import PSDImage
 
-from artstation import gallery, generation, panels, splitting
+from artstation import catalog, gallery, generation, panels, splitting
 from artstation.library import Library, ROOT
 from artstation.server import Server
 
@@ -65,6 +66,91 @@ class StationTests(unittest.TestCase):
         self.lib = Library(self.root)
         self.assertEqual(self.lib.listing(), [])
         self.style = self.lib.create("UI 画风", "Matte")["id"]
+
+    def test_upgrade_preserves_records_and_rejects_future_or_conflicting_schema(self):
+        job = self.lib.execute("generate", self.style, {"prompt": "frozen"})
+        with self.lib.connect(True) as db:
+            expected = catalog.definitions(db)
+            for table in ("projection", "private_inputs", "job_rounds", "style_prompts"):
+                db.execute("DROP TABLE " + table)
+            db.execute("PRAGMA user_version=0")
+        for _ in range(2):
+            reopened = Library(self.root)
+            self.assertEqual(reopened.execute("recipe", job["id"]), job)
+            with reopened.connect() as db:
+                self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], catalog.SCHEMA_VERSION)
+                self.assertEqual(catalog.definitions(db), expected)
+                self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
+        with self.lib.connect(True) as db:
+            db.execute("PRAGMA user_version=9999")
+        with self.assertRaises(ValueError):
+            Library(self.root)
+        with self.lib.connect(True) as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 9999)
+            db.execute("PRAGMA user_version=0")
+            db.execute("DROP TABLE projection")
+            db.execute("CREATE TABLE projection(unrelated TEXT)")
+        with self.assertRaises(ValueError):
+            Library(self.root)
+        with self.lib.connect() as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 0)
+            self.assertEqual(db.execute("SELECT prompt FROM jobs").fetchone()[0], "frozen")
+
+    def test_collection_roundtrip_excludes_history_and_keeps_local_links(self):
+        image = self.lib.add(self.style, fixture(), "approved.png")
+        batch = self.lib.execute("style-inputs", self.style)
+        self.lib.execute("style-prompt", self.style, dict(revision=2, basis=batch["basis"], text="fine lines"))
+        self.lib.update(self.style, 3, comment="private review")
+        job = self.lib.execute("generate", self.style, {"prompt": "private task"})
+        self.lib.execute("finish", job["id"], dict(name="out", data=fixture("green"), used_prepared=True,
+                                                  check="private check", check_prompt="private verification"))
+        record = self.lib.execute("job", job["id"])
+        with self.lib.connect(True) as db:
+            db.execute("INSERT INTO splits VALUES('link',?,1,0)", (image["id"],))
+            albums = catalog.collections(db)
+            self.assertEqual(albums[0]["stylePrompt"], {"basis": batch["basis"], "text": "fine lines"})
+            self.assertEqual([r["id"] for r in albums[0]["references"]], [image["id"]])
+            self.assertNotIn("private", json.dumps(albums))
+            catalog.restore(db, albums)
+            self.assertEqual(catalog.collections(db), albums)
+            self.assertEqual(db.execute("SELECT image FROM splits").fetchone()[0], image["id"])
+        self.assertEqual(Library(self.root).execute("job", job["id"]), record)
+        other = Library(self.root / "second")
+        with other.connect(True) as db:
+            catalog.restore(db, albums)
+            self.assertEqual(catalog.collections(db), albums)
+        self.assertEqual(other.show(self.style)["jobs"], [])
+        self.assertEqual(other.show(self.style)["reviews"], [])
+
+    def test_manifest_alone_runs_in_a_clean_directory(self):
+        destination = self.root / "portable"
+        manifest = json.loads((ROOT / "artstation/portable.json").read_text())
+        for name in manifest:
+            target = destination / name
+            target.parent.mkdir(exist_ok=True, parents=True)
+            shutil.copyfile(ROOT / name, target)
+        program = """
+import argparse, json, sys
+from pathlib import Path
+sys.path.insert(0, str(Path.cwd()))
+from artstation import commands, catalog
+from artstation.library import Library
+assert Path(commands.__file__).resolve().is_relative_to(Path.cwd())
+parser = argparse.ArgumentParser()
+commands.register(parser.add_subparsers(dest='action', required=True))
+def run(*args):
+    values = vars(parser.parse_args(args))
+    return commands.run(Library(), values.pop('action'), values)
+assert run('gallery')['styles'] == []
+key = run('create', 'UI', '--notes', 'ink')['id']
+assert run('style', key)['notes'] == 'ink'
+job = run('generate', key, 'one')
+assert run('recipe', job['id'])['nextPrompt'] == job['nextPrompt']
+print(json.dumps(run('list')))
+"""
+        output = subprocess.check_output([sys.executable, "-I", "-B", "-c", program], cwd=destination)
+        self.assertEqual(json.loads(output)[0]["name"], "UI")
+        self.assertTrue((destination / "Cache/remote-library/library.sqlite3").is_file())
 
     def test_analysis_uses_all_originals_and_freezes_only_a_current_style(self):
         ids = [self.lib.add(self.style, fixture(color), color)["id"]
