@@ -164,7 +164,7 @@ main{width:min(92.8%,1632px);margin:auto;padding-bottom:36px}
   color:#a7bcd4;font-weight:500;list-style:none;
 }
 .records summary::-webkit-details-marker{display:none}
-.records summary:hover{background:#7bbcff10;color:var(--ink)}
+.records summary:active{color:var(--ink)}
 .records summary:focus-visible{outline-offset:-3px}
 .records:not([open]) [data-icon=chevron]{transform:rotate(-90deg)}
 .records .rail{padding-top:0}

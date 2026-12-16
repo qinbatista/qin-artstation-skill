@@ -368,23 +368,6 @@ export function mountGallery(host, adapter) {
       renderStrip(results, outputs)
     })
     records.ontoggle = renderHistory
-    const summary = records.querySelector('summary')
-    let peeking = false
-    summary.onpointerenter = event => {
-      if (event.pointerType !== 'mouse' || records.open) return
-      peeking = true
-      records.open = true
-    }
-    records.onpointerleave = () => {
-      if (peeking) records.open = false
-      peeking = false
-    }
-    // Keep a hovered strip open when the user clicks it or enters it by keyboard.
-    records.addEventListener('click', event => {
-      if (peeking && summary.contains(event.target)) event.preventDefault()
-      peeking = false
-    }, true)
-    results.onfocusin = () => { peeking = false }
     sources.oncontextmenu = event => {
       const thumb = event.target.closest('[data-view]')
       if (thumb) { event.preventDefault(); thumb.click() }
@@ -674,7 +657,7 @@ export function mountGallery(host, adapter) {
   $('#help').onclick = () => popup('使用指南', `
     <p>点底部的＋新建集合。点集合内的＋选图，也可以拖入或粘贴。</p>
     <p>点击标题栏右侧的 Style ID 即可复制画风 ID。</p>
-    <p>鼠标移到「生成记录」上展开，点击可保持展开。移到生成图上查看原图，点「⋯」查看步骤与提示词或删除文件。</p>
+    <p>点击「生成记录」展开，再点一次收起。鼠标移到生成图上查看原图，点「⋯」查看步骤与提示词或删除文件。</p>
     <p>打开图片，点「拆图」处理 UI 素材。</p>`)
 
   function panelAt(event) {
