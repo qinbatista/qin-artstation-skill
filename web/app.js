@@ -10,7 +10,9 @@ const glyphs = {
   history: 'M3 4v5h5M3.4 9A9 9 0 1 1 4 16M12 7v5l3 2',
   spark: 'M10 5q1 8 8 8-7 1-8 9-1-8-8-9 7 0 8-8ZM18 2v6M15 5h6',
   split: 'M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z',
-  upload: 'M12 16V3M7 8l5-5 5 5M4 15v5h16v-5',
+  chevron: 'M6 9l6 6 6-6',
+  more: 'M5 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2M12 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2M19 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2',
+  eye: 'M2 12q10-16 20 0-10 16-20 0M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
   layers: 'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
   download: 'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4',
   review: 'M3 4h18v13H9l-5 4v-4H3zM7 10l3 3 6-6',
@@ -162,6 +164,27 @@ function revealAlbum() {
 // The album list changes its scroll axis when it moves above the gallery.
 new ResizeObserver(revealAlbum).observe($('#styles'))
 
+// Keep the sidebar preference separate from each album's two sections.
+const folds = document.querySelectorAll('.fold')
+function setExpanded(button, expanded) {
+  const target = button.getAttribute('aria-controls')
+  button.setAttribute('aria-expanded', expanded)
+  $('#' + target).hidden = !expanded
+  if (target === 'styles') button.title = expanded ? '收起图集' : '展开图集'
+}
+function foldKey(button) {
+  const target = button.getAttribute('aria-controls')
+  return 'artstation.fold.' + (target === 'styles' ? target : style.id + '.' + target)
+}
+for (const button of folds) {
+  button.onclick = () => {
+    const expanded = button.getAttribute('aria-expanded') !== 'true'
+    setExpanded(button, expanded)
+    try { sessionStorage.setItem(foldKey(button), expanded ? 'open' : 'closed') }
+    catch { /* Storage may be unavailable in private browsing. */ }
+  }
+}
+
 function galleryShape(images) {
   if (!images.length) return ''
   if (images.every(i => i.width >= i.height * 1.55)) return 'wide'
@@ -188,31 +211,22 @@ function render() {
   const refs = style.images.filter(i => i.kind === 'reference')
   const enabled = refs.filter(i => i.active)
   const selected = showDisabled ? refs : enabled
-  const jobs = style.jobs.filter(j => j.state !== 'cancelled')
-  const outputs = new Map(style.images.filter(i => i.kind === 'generated').map(i => [i.id,i]))
-  const gallery = jobs.map(j => {
-    if (!j.result) return jobCard(j)
-    const image = outputs.get(j.result)
-    return card(image)
-  }).join('')
-  $('#detail').innerHTML = `
-    <div class="line heading">
-      <div class="name"><h1 id="styleName">${esc(style.name)}</h1>
-        <button data-action="id" id="copyStyle" title="复制集合 ID" aria-label="复制集合 ID">ID ${style.id} ${icon('copy')}</button></div>
-      <div class="actions">
-        <button data-action="edit" class="plain square" title="编辑画风" aria-label="编辑画风">${icon('edit')}</button>
-        ${style.reviews.length ? `<button data-action="history" class="plain square" title="审查记录 · ${style.reviews.length}" aria-label="审查记录">${icon('history')}</button>` : ''}
-        <button data-action="review">${icon('review')}AI 审查</button>
-      </div>
-    </div>
-    <section aria-labelledby="refsTitle"><div class="line"><h2 id="refsTitle">参考图 <span>${enabled.length}</span></h2>
-      <div class="actions">${refs.length > enabled.length ? '<button class="plain" data-action="toggle">' + (showDisabled ? '隐藏停用' : '查看停用') + '</button>' : ''}
-        ${selected.length ? `<button data-action="upload">${icon('upload')}添加图片</button>` : ''}</div></div>
-      <div class="grid sources ${galleryShape(selected)}">${selected.length ? selected.map(card).join('') :
-        `<button data-action="upload" class="dropbox" title="PNG、JPG、WebP · 最大 32 MB">${icon('plus')}添加参考图</button>`}</div></section>
-    <section aria-labelledby="resultsTitle"><div class="line"><h2 id="resultsTitle">AI 生成图 <span>${outputs.size}</span></h2>
-      <button class="primary" data-action="generate">${icon('spark')}生成新图</button></div>
-      ${gallery ? `<div class="grid results ${galleryShape([...outputs.values()])}">` + gallery + '</div>' : ''}</section>`
+  const jobs = style.jobs.filter(j => !j.result && j.state !== 'cancelled')
+  const outputs = style.images.filter(i => i.kind === 'generated').reverse()
+  $('#styleName').textContent = style.name
+  $('#copyStyle span').textContent = 'ID ' + style.id
+  $('#history').hidden = !style.reviews.length
+  $('#disabledRefs').hidden = refs.length === enabled.length
+  $('#disabledRefs span:last-child').textContent = showDisabled ? '隐藏停用' : '查看停用'
+  $('#upload').hidden = !selected.length
+  $('#refs').className = 'grid sources ' + galleryShape(selected)
+  $('#refs').innerHTML = selected.length ? selected.map(card).join('') :
+    `<button class="dropbox" title="PNG、JPG、WebP · 最大 32 MB">${icon('plus')}添加参考图</button>`
+  $('#pending').hidden = !jobs.length
+  $('#pending').innerHTML = jobs.map(jobCard).join('')
+  $('#records').hidden = !outputs.length
+  $('#results').className = 'grid results ' + galleryShape(outputs)
+  $('#results').innerHTML = outputs.map(card).join('')
 }
 async function refresh(force=false) {
   const ticket = ++serial
@@ -225,6 +239,7 @@ async function refresh(force=false) {
   settings = data
   $('#welcome').hidden = !!id
   $('#workspace').hidden = !id
+  $('#styleTools').hidden = !id
   if (!id) {
     style = null
     return
@@ -237,12 +252,10 @@ async function refresh(force=false) {
   if (changed) {
     const names = new Map()
     for (const s of data.styles) names.set(s.name, (names.get(s.name) || 0) + 1)
-    $('#count').textContent = data.styles.length
     $('#styles').innerHTML = data.styles.map(s => `
       <a href="#${s.id}" title="${esc(s.name)} · ${s.id}">
         ${s.cover ? `<img src="/api/thumb/${s.cover}" loading="lazy" alt="">` : icon('layers')}
         <span>${esc(s.name)}${names.get(s.name) > 1 ? `<small>${s.id}</small>` : ''}</span>
-        <small>${s.total}</small>
       </a>`).join('')
   }
   if (changed || id !== style?.id) {
@@ -251,7 +264,14 @@ async function refresh(force=false) {
     revealAlbum()
   }
   if (force || JSON.stringify(style) !== JSON.stringify(current)) {
+    const switched = style?.id !== id
     style = current
+    if (switched) {
+      for (const button of folds) {
+        try { setExpanded(button, sessionStorage.getItem(foldKey(button)) !== 'closed') }
+        catch { setExpanded(button, true) }
+      }
+    }
     render()
   }
 }
@@ -272,6 +292,10 @@ async function upload(files, job=null) {
     } catch (error) { errors.push(file.name + ' ' + error.message) }
   }
   await refresh()
+  if (added && style?.id === id) {
+    const target = job ? 'results' : 'refs'
+    if ($('#' + target).hidden) $('[aria-controls="' + target + '"]').click()
+  }
   const text = '已导入 ' + added + ' 张' + (duplicates ? '，跳过 ' + duplicates + ' 张重复图' : '')
   if (errors.length) popup(text, '<p>' + errors.map(esc).join('<br>') + '</p>')
   else notify(text)
@@ -327,7 +351,7 @@ async function split(item) {
   location.href = '/panels#' + panel.id
 }
 
-$('#detail').onclick = guard(async event => {
+$('#refs').onclick = $('#results').onclick = $('#pending').onclick = guard(async event => {
   const button = event.target.closest('button')
   if (!button) return
   const d = button.dataset
@@ -341,17 +365,23 @@ $('#detail').onclick = guard(async event => {
     await api('cancel/' + d.cancel, {})
     return refresh()
   }
-  switch (d.action) {
-    case 'edit': return editor(style)
-    case 'id': return copy(style.id)
-    case 'history': return popup('审查记录', style.reviews.map(r =>
-      `<p class="notes">v${r.revision}　${esc(r.comment)}</p>`).join(''))
-    case 'upload': return choose()
-    case 'generate': return generator()
-    case 'toggle': showDisabled = !showDisabled; return render()
-    case 'review': return handoff(`请按 skills/artstation/SKILL.md 审查画风集合 ${style.id}。${libraryHint()}查看实际参考图和生成图，给出具体差异和改进建议，记录审查意见。修改画风或替换参考图前先让我确认。`, 'AI 审查画风')
-  }
+  if (button.classList.contains('dropbox')) choose()
 })
+$('#tools').onclick = event => {
+  if (event.target.closest('button')) $('#tools').hidePopover()
+}
+$('#editStyle').onclick = () => editor(style)
+$('#copyStyle').onclick = guard(() => copy(style.id))
+$('#history').onclick = () => popup('审查记录', style.reviews.map(r =>
+  `<p class="notes">v${r.revision}　${esc(r.comment)}</p>`).join(''))
+$('#upload').onclick = () => choose()
+$('#generate').onclick = () => generator()
+$('#disabledRefs').onclick = () => {
+  showDisabled = !showDisabled
+  if ($('#refs').hidden) $('[aria-controls="refs"]').click()
+  render()
+}
+$('#review').onclick = () => handoff(`请按 skills/artstation/SKILL.md 审查画风集合 ${style.id}。${libraryHint()}查看实际参考图和生成图，给出具体差异和改进建议，记录审查意见。修改画风或替换参考图前先让我确认。`, 'AI 审查画风')
 $('#create').onclick = () => editor()
 $('#first').onsubmit = guard(async event => {
   event.preventDefault()

@@ -8,14 +8,23 @@
 <link rel="stylesheet" href="/app.css">
 <script type="module" src="/app.js"></script>
 </head>
-<body>
+<body class="library">
 <header class="toolbar">
   <a href="/" class="brand" aria-label="Qin Artstation"><img src="/mark.svg" width="33" height="33" alt=""><span>Qin Artstation</span></a>
   <nav class="destinations" aria-label="工作区"><a href="/" aria-current="page">画风库</a><a href="/panels">UI 拆图</a></nav>
   <div class="actions">
     <small id="offline" role="status" hidden>已断开</small>
-    <button id="storage" class="plain square" aria-label="存储位置" title="存储位置"><span data-icon="folder"></span></button>
-    <button id="help" class="plain square" aria-label="使用指南" title="使用指南"><span data-icon="help"></span></button>
+    <button class="plain square" popovertarget="tools" aria-label="更多操作" title="更多操作"><span data-icon="more"></span></button>
+    <div id="tools" popover>
+      <div id="styleTools" hidden>
+        <button id="editStyle"><span data-icon="edit"></span>编辑画风</button>
+        <button id="review"><span data-icon="review"></span>AI 审查</button>
+        <button id="history"><span data-icon="history"></span>审查记录</button>
+        <button id="disabledRefs"><span data-icon="eye"></span><span>查看停用</span></button>
+      </div>
+      <button id="storage"><span data-icon="folder"></span>存储位置</button>
+      <button id="help"><span data-icon="help"></span>使用指南</button>
+    </div>
   </div>
 </header>
 <main id="welcome" hidden>
@@ -29,13 +38,32 @@
   <aside>
     <div class="albums">
       <div class="line">
-        <h2>画风图集 <span id="count"></span></h2>
-        <button id="create" class="square" title="新建画风" aria-label="新建画风"><span data-icon="plus"></span></button>
+        <h2><button class="fold" aria-expanded="true" aria-controls="styles" aria-label="图集"><span data-icon="chevron"></span><span>图集</span></button></h2>
+        <button id="create" class="plain square" title="新建画风" aria-label="新建画风"><span data-icon="plus"></span></button>
       </div>
       <nav id="styles" aria-label="画风集合"></nav>
     </div>
   </aside>
-  <article id="detail" aria-labelledby="styleName"></article>
+  <article id="detail" aria-labelledby="styleName">
+    <div class="line heading">
+      <div class="name"><h1 id="styleName"></h1>
+        <button id="copyStyle" title="复制画风 ID" aria-label="复制画风 ID"><span></span><span data-icon="copy"></span></button>
+      </div>
+      <button id="generate" class="primary"><span data-icon="spark"></span>生成新图</button>
+    </div>
+    <section aria-labelledby="refsTitle">
+      <div class="line">
+        <h2 id="refsTitle"><button class="fold" aria-expanded="true" aria-controls="refs"><span data-icon="chevron"></span>参考图</button></h2>
+        <button id="upload" class="plain square" title="添加参考图" aria-label="添加参考图"><span data-icon="plus"></span></button>
+      </div>
+      <div id="refs"></div>
+    </section>
+    <div id="pending" hidden></div>
+    <section id="records" aria-labelledby="resultsTitle" hidden>
+      <h2 id="resultsTitle"><button class="fold" aria-expanded="true" aria-controls="results"><span data-icon="chevron"></span>生成记录</button></h2>
+      <div id="results"></div>
+    </section>
+  </article>
 </main>
 <dialog id="modal" aria-labelledby="modalTitle"></dialog>
 <div id="toast" role="status" aria-live="polite" hidden></div>
