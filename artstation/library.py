@@ -144,14 +144,10 @@ class Library:
         with self.connect() as db:
             rows = db.execute("""
               SELECT s.*, (SELECT id FROM images WHERE style=s.id AND kind='reference' AND active=1
-              ORDER BY rowid DESC LIMIT 1) AS cover,
-              (SELECT json_group_array(id) FROM (
-                SELECT id FROM images WHERE style=s.id AND kind='reference' AND active=1
-                ORDER BY rowid LIMIT 4
-              )) AS covers,
+              ORDER BY rowid LIMIT 1) AS cover,
               (SELECT count(*) FROM images WHERE style=s.id AND kind='reference' AND active=1) AS total
               FROM styles s ORDER BY s.rowid DESC""")
-            return [dict(row, covers=json.loads(row["covers"])) for row in rows]
+            return [dict(row) for row in rows]
 
     def show(self, style, paths=False):
         with self.connect() as db:

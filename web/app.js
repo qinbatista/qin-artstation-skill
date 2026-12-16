@@ -96,26 +96,16 @@ function select(id) {
 function revealAlbum() {
   $('#styles [aria-current]')?.scrollIntoView({block:'nearest', inline:'nearest', container:'nearest'})
 }
-function albumIcon(ids) {
-  const tiles = ids.map(id => `<img src="/api/thumb/${id}" loading="lazy" alt="">`).join('')
-  return `<span class="albumIcon" aria-hidden="true">${tiles || icon('layers')}</span>`
+function albumIcon(id) {
+  const cover = id ? `<img src="/api/thumb/${id}" loading="lazy" alt="">` : icon('layers')
+  return `<span class="albumIcon" aria-hidden="true">${cover}</span>`
 }
-// Keep long controls intact when a square tile would hide most of the image.
-$('#styles').addEventListener('load', ({target}) => {
-  if (!target.matches('.albumIcon img')) return
-  const ratio = target.naturalWidth / target.naturalHeight
-  if (ratio > 2 || ratio < .5) target.classList.add('fit')
-}, true)
 $('#styles').addEventListener('error', ({target}) => {
-  if (!target.matches('.albumIcon img')) return
-  const tile = target.parentElement
-  target.remove()
-  if (!tile.childElementCount) tile.innerHTML = icon('layers')
+  if (target.matches('.albumIcon img')) target.parentElement.innerHTML = icon('layers')
 }, true)
-// The album list changes its scroll axis when it moves above the gallery.
 new ResizeObserver(revealAlbum).observe($('#styles'))
 
-// Keep the sidebar preference separate from each album's two sections.
+// The album bar has one preference. Each album remembers its own image sections.
 const folds = document.querySelectorAll('.fold')
 function setExpanded(button, expanded) {
   const target = button.getAttribute('aria-controls')
@@ -194,7 +184,7 @@ async function refresh(force=false) {
     for (const s of data.styles) names.set(s.name, (names.get(s.name) || 0) + 1)
     $('#styles').innerHTML = data.styles.map(s => `
       <a href="#${s.id}" title="${esc(s.name)} · ${s.id}">
-        ${albumIcon(s.covers ?? (s.cover ? [s.cover] : []))}
+        ${albumIcon(s.cover)}
         <span class="albumLabel"><span>${esc(s.name)}</span>${names.get(s.name) > 1 ? `<small>${s.id}</small>` : ''}</span>
       </a>`).join('')
   }

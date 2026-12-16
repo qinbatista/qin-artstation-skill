@@ -93,24 +93,24 @@ class StationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.lib.update(other, 1, name=" ")
 
-    def test_album_icon_tracks_first_four_active_references(self):
-        def covers():
-            return next(s["covers"] for s in self.lib.listing() if s["id"] == self.style)
+    def test_album_icon_tracks_first_active_reference(self):
+        def cover():
+            return next(s["cover"] for s in self.lib.listing() if s["id"] == self.style)
 
-        self.assertEqual(covers(), [])
+        self.assertIsNone(cover())
         other = self.lib.create("UI 画风")["id"]
         self.lib.add(other, fixture(), "other")
         job = generation.prepare(self.lib, self.style, "first")
         self.lib.add(self.style, fixture("pink"), "output", job=job)
-        self.assertEqual(covers(), [])
+        self.assertIsNone(cover())
         ids = []
         for color in ("red", "blue", "white", "green", "orange"):
             ids.append(self.lib.add(self.style, fixture(color), color)["id"])
-            self.assertEqual(covers(), ids[:4])
-        self.lib.update(self.style, 6, disable=[ids[1]])
-        self.assertEqual(covers(), [ids[0], *ids[2:]])
-        self.lib.update(self.style, 7, enable=[ids[1]])
-        self.assertEqual(covers(), ids[:4])
+            self.assertEqual(cover(), ids[0])
+        self.lib.update(self.style, 6, disable=[ids[0]])
+        self.assertEqual(cover(), ids[1])
+        self.lib.update(self.style, 7, enable=[ids[0]])
+        self.assertEqual(cover(), ids[0])
 
     def test_custom_storage_and_promotion(self):
         config = {name: str(self.root / name) for name in ("cache", "generated", "reference", "splits")}

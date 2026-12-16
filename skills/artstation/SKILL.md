@@ -9,7 +9,7 @@ Run `station.py` with the [project interpreter](../../README.md). Use the same `
 
 ## Assemble a style
 
-Run `list` and `show STYLE_ID`. Use an exact ID when names repeat. Create a collection with `create NAME` and add optional direction with `--notes DIRECTION`. Use `add STYLE_ID FILE [FILE ...]` for approved references. Keep a collection empty when no original has been approved. The gallery icon uses the first four active references in import order. The job snapshot determines generation inputs.
+Run `list` and `show STYLE_ID`. Use an exact ID when names repeat. Create a collection with `create NAME` and add optional direction with `--notes DIRECTION`. Use `add STYLE_ID FILE [FILE ...]` for approved references. Keep a collection empty when no original has been approved. The album cover uses the first active reference in import order. The job snapshot determines generation inputs.
 
 ## Generate or revise
 

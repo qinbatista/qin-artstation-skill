@@ -34,30 +34,24 @@
   </section>
 </main>
 <main id="workspace" hidden>
-  <aside>
-    <div class="panel albums">
-      <div class="panelHeader">
-        <h2><button class="fold" aria-expanded="true" aria-controls="styles" aria-label="图集"><span data-icon="chevron"></span><span>图集</span></button></h2>
-        <button id="create" class="plain square" title="新建图集" aria-label="新建图集"><span data-icon="plus"></span></button>
-      </div>
-      <nav id="styles" aria-label="画风集合"></nav>
-    </div>
-  </aside>
-  <article id="detail" aria-labelledby="styleName">
-    <div class="name">
-      <h1 id="styleName"></h1>
-      <button id="copyStyle" title="复制画风 ID" aria-label="复制画风 ID"><span></span><span data-icon="copy"></span></button>
-    </div>
-    <section class="panel" aria-labelledby="refsTitle">
+  <header class="panel albums">
+    <h1><button class="fold" aria-expanded="true" aria-controls="styles"><span data-icon="chevron"></span>图集</button></h1>
+    <nav id="styles" aria-label="画风集合"></nav>
+    <span id="styleName"></span>
+    <button id="copyStyle" title="复制画风 ID" aria-label="复制画风 ID"><span></span><span data-icon="copy"></span></button>
+    <button id="create" class="plain square" title="新建图集" aria-label="新建图集"><span data-icon="plus"></span></button>
+  </header>
+  <article id="detail" class="panel" aria-labelledby="styleName">
+    <section aria-labelledby="refsTitle">
       <div class="panelHeader">
         <h2 id="refsTitle"><button class="fold" aria-expanded="true" aria-controls="refs"><span data-icon="chevron"></span>参考图</button></h2>
         <button id="upload" class="plain square" title="添加参考图" aria-label="添加参考图"><span data-icon="plus"></span></button>
       </div>
       <div id="refs"></div>
     </section>
-    <section class="panel" id="records" aria-labelledby="resultsTitle" hidden>
+    <section id="records" aria-labelledby="resultsTitle" hidden>
       <div class="panelHeader">
-        <h2 id="resultsTitle"><button class="fold" aria-expanded="true" aria-controls="results"><span data-icon="chevron"></span>生成记录</button></h2>
+        <h2 id="resultsTitle"><button class="fold" aria-expanded="true" aria-controls="results"><span data-icon="chevron"></span>生成图</button></h2>
       </div>
       <div id="results"></div>
     </section>

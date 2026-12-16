@@ -97,7 +97,7 @@ p{line-height:1.65;overflow-wrap:anywhere}
 h1{font-size:28px;line-height:1.35;font-weight:660;letter-spacing:-.04em;overflow-wrap:anywhere}
 h2{font-size:17px;line-height:1.35;font-weight:650;display:flex;align-items:center;gap:9px;white-space:nowrap}
 h2>span{font-size:13px;color:var(--dim);font-weight:450;font-variant-numeric:tabular-nums}
-.line,.actions,.toolbar,.destinations,.name,footer{display:flex;align-items:center;gap:10px}
+.line,.actions,.toolbar,.destinations,footer{display:flex;align-items:center;gap:10px}
 .line{justify-content:space-between}
 .toolbar {
   height:var(--bar);padding:0 clamp(20px,3.6vw,64px);position:relative;z-index:2;
@@ -139,56 +139,48 @@ h2>span{font-size:13px;color:var(--dim);font-weight:450;font-variant-numeric:tab
 #first{display:flex;gap:8px;align-items:stretch;background:var(--glass);border:1px solid var(--line);padding:5px;border-radius:15px;box-shadow:var(--shadow)}
 #first input{min-height:44px;background:transparent;border:none;font-size:15px}
 
-/* Album navigation and the selected album's two galleries */
+/* Album bar and one shared image panel */
 #workspace{
-  --gutter:clamp(18px,2vw,36px);
-  display:grid;grid-template-columns:clamp(250px,20.5vw,320px) minmax(0,1fr);gap:var(--gutter);
-  padding:24px var(--gutter) 40px;max-width:1930px;margin:auto;
+  display:grid;grid-template-columns:minmax(0,1fr);gap:16px;
+  padding:18px clamp(18px,3.6vw,64px) 36px;max-width:1760px;margin:auto;
 }
-aside,#detail{min-width:0}
 .panel{
   overflow:hidden;border:1px solid #85bcf247;border-radius:14px;
   background:#0c1b30c9;box-shadow:0 5px 16px #020b171a;
 }
-.albums{position:sticky;top:24px;display:flex;flex-direction:column;max-height:max(160px,calc(100dvh - 48px))}
-.panelHeader{display:flex;flex:none;background:linear-gradient(105deg,#224664e6,#182d49e6)}
+.albums,.panelHeader{display:flex;background:linear-gradient(105deg,#224664e6,#182d49e6)}
+.albums h1{display:flex;flex:none;font-size:20px;letter-spacing:normal;border-right:1px solid var(--line)}
 .panelHeader h2{flex:1}
-.panelHeader button{background:none;border:0;border-radius:0;min-height:48px}
-.panelHeader button:enabled:hover{background:#69b9ff20}
-.panelHeader button:focus-visible{outline-offset:-3px}
-.panelHeader .square{width:50px;height:auto;color:var(--accent);border-left:1px solid var(--line)}
+:is(.albums,.panelHeader) button:is(.square,.fold){background:none;border:0;border-radius:0;min-height:48px}
+:is(.albums,.panelHeader) button:is(.square,.fold):enabled:hover{background:#69b9ff20}
+:is(.albums,.panelHeader) button:is(.square,.fold):focus-visible{outline-offset:-3px}
+#create,#upload{width:50px;height:auto;color:var(--accent);border-left:1px solid var(--line)}
 .fold{font:inherit;flex:1;justify-content:flex-start;gap:9px;padding:0 14px}
 .fold [data-icon]{color:var(--accent)}
 .fold[aria-expanded=false] [data-icon]{transform:rotate(-90deg)}
 #create [data-icon],#upload [data-icon],#create svg,#upload svg{width:23px;height:23px}
-@media(min-width:821px){
-  #workspace:has(#styles[hidden]){grid-template-columns:100px minmax(0,1fr)}
-  .albums:has(#styles[hidden]) #create{display:none}
-}
 #styles{
-  display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;gap:5px;padding:8px;
-  overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;
+  display:flex;flex:1;gap:8px;padding:8px 12px;min-width:0;
+  overflow-x:auto;scrollbar-width:thin;overscroll-behavior-x:contain;
 }
-#styles a{justify-content:flex-start;border-color:transparent;background:none;gap:12px;padding:8px;font-size:17px}
+#styles a{flex:none;max-width:300px;justify-content:flex-start;border-color:transparent;background:none;gap:11px;padding:6px 14px 6px 7px;font-size:17px}
 #styles a:focus-visible{outline-offset:-2px}
 #styles a:hover{background:var(--soft)}
-#styles a[aria-current]{background:#73bfff20;border-color:#88ccfa70;color:#edf7ff}
+#styles a[aria-current]{background:#63b6ff29;border-color:#8aceff99;color:#f1f8ff}
 .albumIcon{
-  display:grid;grid-template:repeat(2,1fr)/repeat(2,1fr);gap:2px;flex:none;
-  width:62px;aspect-ratio:1;overflow:hidden;border-radius:9px;background:#09182b;
+  display:grid;place-items:center;flex:none;
+  width:48px;height:48px;overflow:hidden;border-radius:8px;background:#09182b99;
 }
-.albumIcon img{width:100%;height:100%;min-width:0;min-height:0;object-fit:cover;background:#223750}
-.albumIcon img:only-child,.albumIcon svg{grid-area:1/1/3/3}
-.albumIcon img:only-child,.albumIcon img.fit{object-fit:contain}
-.albumIcon:has(img:nth-child(2):last-child) img,.albumIcon img:first-child:nth-last-child(3){grid-column:span 2}
-.albumIcon svg{width:50%;height:50%;place-self:center;color:var(--accent)}
+.albumIcon img{width:48px;height:48px;object-fit:contain}
+.albumIcon svg{width:50%;height:50%;color:var(--accent)}
 .albumLabel{min-width:0;text-align:left}
 .albumLabel span,.albumLabel small{display:block;overflow:hidden;text-overflow:ellipsis}
 .albumLabel small{font:14px/1.5 ui-monospace,monospace}
-.name{flex-wrap:wrap;gap:14px;min-width:0}
-#copyStyle{font:15px ui-monospace,monospace;color:#badcf7;min-height:36px;padding:6px 10px;border-color:transparent}
+#styleName{display:none;min-width:0;font-weight:600;overflow-wrap:anywhere;padding:10px 16px}
+#styles[hidden]+#styleName{display:block;align-self:center;flex:1}
+#copyStyle{align-self:center;margin:0 12px 0 auto;font:15px ui-monospace,monospace;color:#badcf7;min-height:36px;padding:6px 10px;border-color:transparent}
 #copyStyle [data-icon],#copyStyle svg{width:16px;height:16px}
-#detail section{margin-top:16px}
+#detail section+section{border-top:1px solid var(--line)}
 .grid{display:grid;gap:14px;padding:14px;grid-template-columns:repeat(auto-fill,minmax(min(100%,max(151px,calc((100% - 56px)/5))),1fr))}
 .grid.results.wide{grid-template-columns:repeat(auto-fill,minmax(min(100%,max(238px,calc((100% - 28px)/3))),1fr))}
 .card,.missing,.dropbox{position:relative;min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:13px;background:var(--soft)}
@@ -198,7 +190,7 @@ aside,#detail{min-width:0}
 .thumb img{position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:contain}
 .thumb:focus-visible{outline-offset:-3px}
 .thumb:enabled:hover{background-color:#b7daff0b}
-.sources:not(.wide,.tall) .thumb{aspect-ratio:1.5}
+.sources:not(.wide,.tall) .thumb{aspect-ratio:1.8;max-height:144px}
 .sources:not(.wide,.tall) img{padding:7px}
 .grid:is(.wide,.tall) .thumb{aspect-ratio:var(--ratio);max-height:60dvh}
 .dropbox{grid-column:1/-1}
@@ -244,11 +236,12 @@ footer{justify-content:flex-end;flex-wrap:wrap;margin-top:18px}
   .toolbar>.actions{gap:4px}
   .toolbar>.actions button:not(.square){padding-inline:8px}
   .optional{display:none}
-  #workspace{grid-template-columns:minmax(0,1fr);gap:18px;padding:16px 20px 36px}
-  .albums{position:static;max-height:none}
-  #styles{display:flex}
+  #workspace{padding:16px 20px 36px}
+  .albums{flex-wrap:wrap}
+  .albums h1{flex:1;border:0}
+  #styles,#styles[hidden]+#styleName{order:1;flex:0 0 100%;border-top:1px solid var(--line);background:#0c1b30aa}
+  #styles{padding:8px}
   #styles a{flex:none;max-width:245px;padding:6px 9px;gap:8px}
-  .albumIcon{width:50px}
   .grid{gap:12px;padding:12px;grid-template-columns:repeat(auto-fill,minmax(145px,1fr))}
 }
 @media(max-width:625px){
@@ -257,22 +250,20 @@ footer{justify-content:flex-end;flex-wrap:wrap;margin-top:18px}
   .brand img{width:29px;height:29px}
   .destinations a{font-size:15px}
   h1{font-size:24px}
-  .library h2{font-size:18px}
-  .name{gap:8px;max-width:100%}
+  .library h2,.albums h1{font-size:18px}
   #workspace{padding:12px 12px 32px;gap:14px}
-  #detail section{margin-top:12px}
-  .panelHeader button{min-height:44px}
+  :is(.albums,.panelHeader) button:is(.square,.fold){min-height:44px}
   .fold{padding-inline:10px}
   .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:10px}
   .grid.results.wide{grid-template-columns:1fr}
   .dropbox{min-height:145px}
-  #copyStyle{font-size:14px;padding-inline:0;background:none}
+  #copyStyle{font-size:14px;padding-inline:0;background:none;margin-right:8px}
   .cards{width:120px;height:104px}
-  #styles a{width:calc((100% - 5px)/2);padding:5px;gap:7px;font-size:16px}
+  #styles a{width:calc((100% - 8px)/2);padding:5px;gap:7px;font-size:16px}
   #styles a:only-child{width:100%;max-width:none}
-  .albumIcon{width:46px}
+  .albumIcon,.albumIcon img{width:44px;height:44px}
   .albumLabel span{white-space:normal;overflow-wrap:anywhere;text-wrap:balance;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
-  #styles a:has(small){flex-shrink:0;width:max(174px,calc((100% - 5px)/2))}
+  #styles a:has(small){width:max(174px,calc((100% - 8px)/2))}
   footer{gap:6px}
 }
 @media(max-width:400px){
