@@ -21,8 +21,8 @@
   gap:6px;font-size:14px;font-weight:600;line-height:1;
 }
 .library .psd :is([data-icon],svg){width:17px;height:17px}
-.psd,.compare{color:#d9edff;border-color:#88ccfa55;background:#2d679955}
-.psd:enabled:hover,.compare:enabled:hover{background:#2a69a3;border-color:var(--accent)}
+.psd{color:#d9edff;border-color:#88ccfa55;background:#2d679955}
+.psd:enabled:hover{background:#2a69a3;border-color:var(--accent)}
 .sourceError{color:var(--danger)}
 #splitter.over .addPanel{border-color:var(--mint);color:var(--mint)}
 #splitter.over .screen{border-color:var(--mint)}
@@ -38,13 +38,13 @@
   justify-content:center;min-width:0;gap:14px;padding:6px 12px;
 }
 .compare{
-  flex:none;min-height:34px;gap:5px;padding:3px;color:var(--dim);background:#13283e;
+  flex:none;min-height:34px;gap:5px;padding:3px;color:var(--dim);background:#13283e;border-color:#88ccfa55;
   font-size:12px;font-weight:650;line-height:1;letter-spacing:.025em;
 }
-.compare:enabled:hover{background:#19354f}
+.compare:enabled:hover{background:#19354f;border-color:var(--accent)}
 .compare :is(.originalFormat,.layerFormat){padding:7px;border-radius:5px}
 .compare[aria-pressed=false] .originalFormat,.compare[aria-pressed=true] .layerFormat{background:#305b80;color:#f2f9ff}
-.compare :is([data-icon],svg){width:14px;height:14px}
+.library .compare :is([data-icon],svg){width:16px;height:16px}
 .steps{
   margin:0;flex:1;max-width:560px;min-width:0;gap:10px;font-weight:500;color:var(--ink);
   font-variant-numeric:tabular-nums;font-size:14px;white-space:nowrap;
@@ -136,9 +136,9 @@ progress{display:block;width:100%;height:6px;accent-color:var(--accent);margin:1
   .screenBody{height:clamp(390px,115vw,540px)}
   .bar{gap:6px;padding:4px 6px;min-height:44px}
   .steps{gap:4px}
-  .compare{gap:2px;min-height:30px;padding:2px;font-size:11px}
+  .compare{gap:3px;min-height:30px;padding:2px;font-size:11px}
   .compare :is(.originalFormat,.layerFormat){padding:6px 4px}
-  .compare :is([data-icon],svg){width:12px;height:12px}
+  .library .compare :is([data-icon],svg){width:14px;height:14px}
   .runbox{padding:8px 5px}
   .pause,.handoff{font-size:14px;padding:6px 3px;white-space:normal}
   .handoff [data-icon]{display:none}
