@@ -42,7 +42,7 @@ function createScreen(summary) {
   screenId.innerHTML = `<span class="idKind">拆图<span> ID</span></span>
     <span class="idSymbol">${icon('split')}</span>
     <span class="idValue">${esc(id)}</span>${icon('copy')}`
-  bindIdentity(screenId, {type:'panel', name, id, url:new URL('/panels#' + id, location.origin).href, notify})
+  bindIdentity(screenId, {type:'panel', name, id, notify})
   sheet.style.width = width + 'px'
   sheet.style.height = height + 'px'
   find('.source').onerror = () => {

@@ -411,7 +411,7 @@ export function mountGallery(host, adapter) {
       style = next
       if (previous?.name !== style.name) {
         name.textContent = style.name
-        bindIdentity(copyStyle, {type:'style', name:style.name, id, url:adapter.styleLink?.(id), notify})
+        bindIdentity(copyStyle, {type:'style', name:style.name, id, notify})
       }
       if (JSON.stringify(previous?.references) !== JSON.stringify(style.references)) renderSources()
       records.hidden = !style.latest
@@ -656,7 +656,7 @@ export function mountGallery(host, adapter) {
   }
   $('#help').onclick = () => popup('使用指南', `
     <p>点底部的＋新建集合。点集合内的＋选图，也可以拖入或粘贴。</p>
-    <p>点标题栏右侧的 ID，复制集合名称、编号和链接发给 Codex。按住 Shift 点击只复制 ID。</p>
+    <p>点击标题栏右侧的 Style ID 即可复制画风 ID。</p>
     <p>鼠标移到「生成记录」上展开，点击可保持展开。移到生成图上查看原图，点「⋯」查看步骤与提示词或删除文件。</p>
     <p>打开图片，点「拆图」处理 UI 素材。</p>`)
 

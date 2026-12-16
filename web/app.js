@@ -8,7 +8,6 @@ for (const scope of [splitView, $('#screen').content]) {
 }
 const gallery = mountGallery($('#gallery'), {
   api, notify, splitView, importPanel: splitter.upload,
-  styleLink: id => new URL('/#' + id, location.origin).href,
   async split(id) {
     const panel = await api('fromimage/' + id, {})
     navigate('/panels#' + panel.id)

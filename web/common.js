@@ -27,35 +27,16 @@ function icon(name) {
 }
 const esc = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
 
-async function copyReference(text, link) {
-  if (link && navigator.clipboard?.write && window.ClipboardItem) {
+export function bindIdentity(button, {type, name, id, notify}) {
+  const kind = type === 'style' ? '画风' : '拆图'
+  button.title = `复制${kind} ID`
+  button.setAttribute('aria-label', `复制「${name}」的${kind} ID ${id}`)
+  button.onclick = async () => {
     try {
-      await navigator.clipboard.write([new ClipboardItem({
-        'text/plain': new Blob([text], {type:'text/plain'}),
-        'text/html': new Blob([link], {type:'text/html'}),
-      })])
-      return
-    } catch { /* Some embedded browsers only allow plain text. */ }
-  }
-  await navigator.clipboard.writeText(text)
-}
-
-export function bindIdentity(button, {type, name, id, url, notify}) {
-  const style = type === 'style'
-  const kind = style ? '画风集合' : 'UI 拆图面板'
-  const subject = `${kind}「${name.replace(/[\r\n]+/g, ' ')}」`
-  const label = `Qin Artstation · ${subject} · ID ${id}`
-  const text = url ? label + '\n' + url : label
-  const link = url && `<a href="${esc(url)}">${esc(label)}</a>`
-  button.setAttribute('aria-label', `复制${style ? '' : ' '}${subject}的 ID ${id}${url ? ' 和链接' : ''}`)
-  button.title = (url ? '复制名称、ID 和链接' : '复制名称和 ID') + ' · Shift + 点击只复制 ID'
-  button.onclick = async event => {
-    const value = event.shiftKey ? id : text
-    try {
-      await copyReference(value, !event.shiftKey && link)
-      notify(event.shiftKey ? '已复制 ID' : url ? '已复制名称、ID 和链接' : '已复制名称和 ID')
+      await navigator.clipboard.writeText(id)
+      notify('已复制 ID')
     } catch {
-      window.prompt('请手动复制', value)
+      window.prompt('请手动复制 ID', id)
     }
   }
 }
