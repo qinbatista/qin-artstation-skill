@@ -16,9 +16,9 @@ On Windows, create the environment with `py -3.12 -m venv .venv` and use `.venv\
 
 ## First collection
 
-1. Click **＋** at the bottom, give the collection any nonblank name and choose **创建**. Each new panel has its own permanent style ID, even when names repeat. Click the ID to copy it. Add PNG, JPEG or WebP files using the panel's image button, drop them onto that panel or focus it and paste. Original bytes are preserved.
-2. Give Codex the style ID and your request in this repository. For example, “用画风 ID `STYLE_ID` 生成一张黄昏花园的场景图，完成后登记到这个图集。” Replace `STYLE_ID` with the copied ID. If the server uses `--cache`, give Codex the same library path.
-3. Click a collection name to fold or unfold the panel. The tab remembers this choice. After the first result arrives, open **生成记录** beneath that collection's references to see its completed images, newest first. Histories open independently and close on reload.
+1. Click **＋** at the bottom of the page, give the collection any nonblank name and choose **创建**. Each collection has its own permanent style ID, even when names repeat. Use **＋** beside the reference thumbnails to select one or more PNG, JPEG or WebP files. You can also drop files onto the collection or focus it and paste. Original bytes are preserved.
+2. Click the centered **画风 ID** to copy the collection name, type, ID and local link together. Paste the reference into Codex in this repository along with the request. If the server uses `--cache`, give Codex the same library path. **Shift + click** copies just the ID for commands. The centered **拆图 ID** in the UI workspace works the same way and links to the individual panel.
+3. Click a collection name to fold or unfold the panel. Open **生成记录** to see completed images, newest first. Hover to see the submitted original, selected references or text request. Move away to restore the result. Open the thumbnail's **⋯** menu to switch views manually, split, download or delete the generated file. The menu appears on hover or keyboard focus and stays visible on touchscreens. **步骤与提示词** shows both images, ordered inputs, checks, prompts and output hash. Copy the prompt or the whole record. Histories open independently and close on reload.
 4. In a panel's **⋯** menu, use **重命名** or edit **画风提示词** to guide future jobs. Both preserve the style ID and past jobs. **AI 审查** prepares a review request for Codex. Ask Codex to revise a reference using its style ID and original filename. Choose **设为参考图** on a result to keep it. For an approved revision, **替换原参考图** retires the old image. Restore it under **查看停用**. The page menu holds storage and help.
 5. Choose **拆图** on an image or use **＋** at the bottom of [UI 拆图](http://127.0.0.1:8765/panels) to add one or more screenshots. Each image gets its own panel. Click its name to fold the image and its component list together. You can also drop or paste screenshots without creating a collection.
 
@@ -32,19 +32,21 @@ Imports, inspection and export run locally. **Codex 自动拆图** requires a si
 - Add a PSD or PSB with the page **＋**. Expand folders and drag grouped controls in the split view. Use the smaller **＋** inside a finished panel or drop a PNG there to add a layer. Removing an added layer leaves the original file on disk. Unchanged documents download byte-for-byte. Files with artboards or complex effects retain their original structure for composite preview and download.
 - Use `panel-inspect` and `panel-patch` for source-bound edits. Use `panel-pack ID [ID ...]` and `panel-verify ZIP` to check folders, instance positions and shared files against the [portable schemas](skills/ui-split/schemas/).
 - `panel-handoff PANEL_ID` prepares a local folder and a prompt for an agent in your game project. The CLI command `panel-export PANEL_ID` creates a ZIP of the same UI files plus a source-size layered PSD for art inspection. Copy `Panel.uxml`, `Panel.uss` and `Images/` together. `manifest.json` records IDs, paint order, hashes, native sizes and placement. The layout positions each full texture so its visible bounds align with the source, preserving all PNG bytes. Font choice, behavior and screen adaptation belong in the game.
-- Standalone imports keep the original in the library. A panel opened from the gallery points to the selected image. Keep that image and generated components until you have saved your handoff.
+- Standalone imports keep the original in the library. A panel opened from the gallery points to the selected image. When you confirm **⋯ → 删除文件** on a generated image, the gallery first saves any linked panel's source as a standalone original. Wait for active splitting to finish before deleting. Keep generated components until you have saved your handoff.
 
 ## Storage and optional configuration
 
 | Default path | Contents |
 | --- | --- |
 | `Cache/remote-library/` | SQLite catalog including collection IDs, reviews, snapshots and job status |
-| `Cache/remote-styles/` | Original and promoted references, including inactive ones |
+| `Cache/remote-styles/` | Original and promoted references, including inactive ones, and job-only edit originals under each style's `inputs/` |
 | `Cache/remote-panels/` | Imported UI originals and manually added PNGs |
 | `Cache/temp-generated/` | Temporary originals returned by generation jobs |
 | `Cache/temp-splits/` | Generated components, rebuildable PSD layer previews, handoffs and ZIP exports |
 
 All storage locations are local. The prefixes describe retention. There is no automatic sync or purge. Stop the service before backing up all lasting folders or moving a library. Keep any temporary images or exports you still need. Removing a temporary file leaves its historical record. Keep private files outside Git.
+
+Confirming **删除文件** permanently deletes only the selected generated file and removes its thumbnail from the list. Submitted inputs, promoted references, prompts and steps remain available. Use `/#job/JOB_ID` to reopen a saved record.
 
 For a separate empty library pass `--cache /path/to/library` **before** any subcommand. This overrides all storage paths. Otherwise, an optional ignored `artstation.local.json` at the repository root can set individual locations. Relative paths resolve from the repository root. Move the existing contents yourself before switching a path.
 
@@ -63,6 +65,19 @@ To use an existing local Stable Diffusion WebUI-compatible API, add the numeric 
 ## Automation
 
 Use the same environment and library as the server. Commands print JSON. By default, `generate` prepares a Codex task with up to five active originals in import order. Use `--edit IMAGE_ID` to put a revision source first. Repeat `--reference IMAGE_ID` to select specific inputs. Codex registers the original output with `finish`. The gallery displays results automatically.
+
+### Edit an attached image
+
+Use the two commands below around one authorized image generation. The first returns the ordered files and composed prompt. The second registers the native result and returns a verified receipt.
+
+```sh
+.venv/bin/python -B station.py generate STYLE_ID "Improve contrast without changing labels" --source screen.png --request "Make this easier to read"
+.venv/bin/python -B station.py finish JOB_ID result.png --used-prepared --check "Compared labels and selection against the source"
+```
+
+`--source` stores a job-only original first, followed by up to four distinct style references. The collection revision and active references stay unchanged. The original and output cannot replace a reference implicitly. The task brief is combined with the shared rules and style notes once in `snapshot.prompts.final`. Send this text verbatim with `snapshot.references`. If the final text changed, use `--sent-prompt "exact text"` instead of `--used-prepared`. Without a confirmation the gallery labels the agent prompt as prepared.
+
+For additional attempts, use `step JOB_ID "step name" --detail "observed outcome" --prompt "exact prompt"`. Only record observable actions and inputs. After completion this appends a dated note. The local catalog retains history when an output is cleaned up. Historical jobs show their original prompt and known milestones. New rules are never applied retroactively.
 
 For local generation, `--engine pattern` creates a deterministic mirrored pattern from reference pixels using the prompt as a seed. `--engine local` uses the configured model. Both register their own results. No model weights are bundled.
 

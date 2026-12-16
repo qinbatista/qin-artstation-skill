@@ -8,6 +8,9 @@ from io import BytesIO
 import json
 import os
 from pathlib import Path
+import sqlite3
+import subprocess
+import sys
 import tempfile
 from threading import Thread
 import unittest
@@ -16,7 +19,7 @@ from zipfile import ZipFile
 from PIL import Image
 from psd_tools import PSDImage
 
-from artstation import generation, splitting
+from artstation import gallery, generation, panels, splitting
 from artstation.library import Library, ROOT
 from artstation.server import Server
 
@@ -80,6 +83,20 @@ class StationTests(unittest.TestCase):
         with self.assertRaises(LookupError):
             self.lib.update(other, 1, enable=[first["id"]])
         self.assertEqual(self.lib.show(other)["images"], [])
+
+    def test_cli_resolves_collection_and_panel_ids_with_duplicate_names(self):
+        def lookup(command, key):
+            args = [sys.executable, "-B", str(ROOT / "station.py"), "--cache", str(self.root), command, key]
+            return json.loads(subprocess.check_output(args, cwd=self.root))
+
+        style = self.lib.create("UI 画风", "Glossy")["id"]
+        record = lookup("show", style)
+        self.assertEqual((record["id"], record["notes"]), (style, "Glossy"))
+        panels.add(self.lib, fixture(), "UI.png")
+        panel = panels.add(self.lib, fixture("blue"), "UI.png")["id"]
+        record = lookup("panel", panel)
+        self.assertEqual(record["id"], panel)
+        self.assertEqual(Path(record["path"]).read_bytes(), fixture("blue"))
 
     def test_album_name_does_not_define_identity(self):
         name = '月光 / "Pool" <&> 🌙 ' + "a" * 81
@@ -164,6 +181,7 @@ class StationTests(unittest.TestCase):
         self.assertEqual(recorded["snapshot"]["notes"], "Matte")
         self.assertEqual(Path(recorded["snapshot"]["references"][0]["path"]).read_bytes(), fixture())
         frame = self.lib.add(self.style, fixture("green"), "revised", job=job)
+        self.assertFalse(generation.history(self.lib, job)["canReplace"])
         with self.assertRaises(ValueError):
             self.lib.promote(frame["id"], replace=True)
         self.assertEqual(self.lib.listing()[0]["total"], 0)
@@ -174,6 +192,7 @@ class StationTests(unittest.TestCase):
         ref = self.lib.add(self.style, fixture(), "a")
         job = generation.prepare(self.lib, self.style, "Repaint", edit=ref["id"])
         frame = self.lib.add(self.style, fixture("orange"), "b", job=job)
+        self.assertTrue(generation.history(self.lib, job)["canReplace"])
         new = self.lib.promote(frame["id"], replace=True)
         self.assertEqual(self.lib.listing()[0]["cover"], new["id"])
         self.assertFalse(self.lib.image(ref["id"])["active"])
@@ -206,6 +225,8 @@ class StationTests(unittest.TestCase):
     def test_pattern_is_derived_from_current_references(self):
         ref = self.lib.add(self.style, fixture(), "ref")
         a = generation.run(self.lib, generation.prepare(self.lib, self.style, "seed", "pattern"))
+        record = generation.history(self.lib, self.lib.results(self.style)[0]["job"])
+        self.assertEqual(record["steps"][-2]["prompt"], "seedMatte")
         self.lib.update(self.style, 2, disable=[ref["id"]])
         self.lib.add(self.style, fixture("yellow"), "second")
         b = generation.run(self.lib, generation.prepare(self.lib, self.style, "seed", "pattern"))
@@ -250,12 +271,264 @@ class StationTests(unittest.TestCase):
                 route, payload = model.requests[-1]
                 self.assertEqual(route, "/sdapi/v1/" + expected)
                 self.assertEqual(payload["prompt"], "moon\nMatte")
+                record = generation.history(library, job)
+                self.assertEqual(record["snapshot"]["prompts"]["final"], payload["prompt"])
+                self.assertEqual(record["steps"][-2]["prompt"], payload["prompt"])
                 if expected == "txt2img":
                     library.promote(result["id"])
                 else:
                     with Image.open(BytesIO(b64decode(payload["init_images"][0]))) as sheet:
                         self.assertEqual(sheet.size, (1024, 1024))
         self.assertEqual(len(model.requests), 2)
+
+    def test_source_is_scoped_and_handoff_survives_reopen(self):
+        colors = ["red", "blue", "white", "cyan", "green", "purple"]
+        refs = [self.lib.add(self.style, fixture(color), color)["id"] for color in colors]
+        before = self.lib.gallery()
+        source = ("edit.png", fixture("blue"))
+        job = generation.prepare(self.lib, self.style, "Preserve 0.5 and 70", source=source, request="Improve this")
+        handoff = generation.recipe(self.lib, job)["snapshot"]
+        inputs = handoff["references"]
+        self.assertEqual([item["id"] for item in inputs], [job, refs[0], *refs[2:5]])
+        self.assertEqual(Path(inputs[0]["path"]).read_bytes(), source[1])
+        self.assertNotIn("edit", handoff)
+        self.assertEqual(self.lib.gallery(), before)
+        self.assertEqual(self.lib.results(self.style), [])
+        self.assertEqual(len(self.lib.show(self.style)["images"]), len(refs))
+        prompts = handoff["prompts"]
+        self.assertEqual(prompts["request"], "Improve this")
+        self.assertIn("图1", prompts["common"])
+        self.assertIn("图2起", prompts["common"])
+        self.assertEqual(prompts["final"], prompts["common"] + "\n画风备注：Matte\n本次要求：Preserve 0.5 and 70")
+        self.lib.update(self.style, before[0]["revision"], notes="New", disable=[refs[0]])
+        generation.step(self.lib, job, "试稿", "检查数字", "earlier <prompt>")
+        image = generation.finish(self.lib, job, fixture("gold"), "out.png", used_prepared=True, check="Checked numbers")
+        retry = generation.finish(self.lib, job, fixture("gold"), "again.png", sent_prompt="other")
+        self.assertEqual(retry["id"], image["id"])
+        reopened = Library(self.root)
+        record = generation.history(reopened, job)
+        self.assertEqual(record["snapshot"]["prompts"], prompts)
+        self.assertEqual([event.get("prompt") for event in record["steps"] if event.get("prompt")], ["earlier <prompt>", prompts["final"]])
+        self.assertEqual(record["steps"][-2]["detail"], "Checked numbers")
+        self.assertEqual(record["output"]["sha"], image["sha"])
+        with self.assertRaises(ValueError):
+            reopened.promote(image["id"], replace=True)
+        self.assertEqual(reopened.read(reopened.image(refs[1])), source[1])
+
+    def test_invalid_source_and_late_result_leave_no_partial_record(self):
+        source = ("input.png", fixture())
+        for options in ({"selected":["bogus"]}, {"request":" "}, {"edit":"invalid"}, {"engine":"pattern"}):
+            with self.assertRaises(ValueError):
+                generation.prepare(self.lib, self.style, "paint", source=source, **options)
+        with self.assertRaises(ValueError):
+            generation.prepare(self.lib, self.style, "paint", source=("bad", b"bad image"))
+        self.assertEqual(list(self.lib.roots["reference"].rglob("*.png")), [])
+        self.assertEqual(self.lib.show(self.style)["jobs"], [])
+        job = generation.prepare(self.lib, self.style, "sky", source=source)
+        handoff = generation.recipe(self.lib, job)["snapshot"]
+        self.assertNotIn("图2", handoff["prompts"]["common"])
+        path = Path(handoff["references"][0]["path"])
+        path.write_bytes(fixture("green"))
+        with self.assertRaises(ValueError):
+            generation.finish(self.lib, job, fixture("blue"), "tamper.png", used_prepared=True)
+        path.write_bytes(source[1])
+        generation.cancel(self.lib, job)
+        with self.assertRaises(ValueError):
+            generation.finish(self.lib, job, fixture("blue"), "late.png", used_prepared=True)
+        self.assertEqual(self.lib.results(self.style), [])
+        self.assertEqual(generation.history(self.lib, job)["steps"][-1]["name"], "取消任务")
+
+    def test_external_source_reserves_a_slot_and_rolls_back_bad_steps(self):
+        refs = [self.lib.add(self.style, fixture(color), color)["id"] for color in ["red", "blue", "cyan", "gold", "purple"]]
+        source = ("original.png", fixture("white"))
+        with self.assertRaises(ValueError):
+            generation.prepare(self.lib, self.style, "polish", source=source, selected=refs)
+        job = generation.prepare(self.lib, self.style, "polish", source=source, selected=refs[::-1][:2])
+        inputs = generation.history(self.lib, job)["snapshot"]["references"]
+        self.assertEqual([i["id"] for i in inputs], [job, refs[-1], refs[-2]])
+        with self.assertRaises(ValueError):
+            generation.finish(self.lib, job, fixture(), "output.png", sent_prompt=" " * 16001 + "a")
+        self.assertEqual(generation.history(self.lib, job)["state"], "pending")
+        self.assertEqual(list(self.lib.roots["generated"].rglob("*.png")), [])
+        self.assertEqual(self.lib.results(self.style), [])
+
+    def test_history_is_lazy_path_free_and_survives_missing_files(self):
+        ref = self.lib.add(self.style, fixture(), "ref.png")
+        job = generation.prepare(self.lib, self.style, "paint", edit=ref["id"])
+        sent = "  new prompt\n</p><script>data</script>\n"
+        output = generation.finish(self.lib, job, fixture("blue"), "file.png", sent_prompt=sent)
+        self.lib.path(ref).unlink()
+        self.lib.path(output).unlink()
+        with running(Server(self.lib, 0)) as port:
+            http = HTTPConnection("127.0.0.1", port, timeout=3)
+            self.addCleanup(http.close)
+            http.request("GET", "/api/results/" + self.style)
+            results = json.load(http.getresponse())
+            self.assertEqual([item["job"] for item in results], [job])
+            self.assertFalse(results[0]["available"])
+            self.assertNotIn("prompt", json.dumps(results))
+            http.request("GET", "/api/job/" + job)
+            record = json.load(http.getresponse())
+            self.assertNotIn(str(self.root), json.dumps(record))
+            self.assertEqual(record["steps"][-2]["prompt"], sent)
+            self.assertNotEqual(record["snapshot"]["prompts"]["final"], sent)
+            self.assertFalse(record["output"]["available"])
+
+    def test_delete_generated_file_keeps_inputs_promoted_copy_panel_and_prompts(self):
+        ref = self.lib.add(self.style, fixture(), "ref.png")
+        job = generation.prepare(self.lib, self.style, "paint", source=("source.png", fixture("orange")))
+        output = generation.finish(self.lib, job, fixture("blue"), "out.png", sent_prompt="exact")
+        image = output["id"]
+        saved = self.lib.promote(image)
+        panel = panels.from_image(self.lib, image)["id"]
+        latest_job = generation.prepare(self.lib, self.style, "later")
+        latest = generation.finish(self.lib, latest_job, fixture("pink"), "out.png")
+        with running(Server(self.lib, 0)) as port:
+            http = HTTPConnection("127.0.0.1", port, timeout=3)
+            self.addCleanup(http.close)
+
+            def delete(key, body, status):
+                http.request("POST", "/api/deleteresult/" + key, json.dumps(body), {"X-Studio": "1"})
+                response = http.getresponse()
+                self.assertEqual(response.status, status)
+                return json.load(response)
+
+            request = {"job": job, "confirm": True}
+            delete(image, {"job": job, "confirm": 1}, 400)
+            delete(ref["id"], request, 400)
+            delete(latest["id"], request, 400)
+            self.assertEqual(self.lib.read(output), fixture("blue"))
+            self.assertEqual(delete(image, request, 200), {"id": image})
+            delete(image, request, 400)
+            http.request("GET", "/api/source/" + panel)
+            self.assertEqual(http.getresponse().read(), fixture("blue"))
+            http.request("GET", "/api/file/" + image)
+            response = http.getresponse()
+            self.assertEqual(response.status, 404)
+            response.read()
+        reopened = Library(self.root)
+        self.assertEqual(reopened.read(saved), fixture("blue"))
+        self.assertEqual(reopened.read(ref), fixture())
+        self.assertEqual(generation.preview_input(reopened, job, job), fixture("orange"))
+        self.assertEqual([r["id"] for r in reopened.results(self.style)], [latest["id"]])
+        self.assertEqual(reopened.gallery()[0]["resultCount"], 1)
+        record = generation.history(reopened, job)
+        self.assertFalse(record["output"]["available"])
+        self.assertEqual(record["steps"][-2]["prompt"], "exact")
+        with self.assertRaises(LookupError):
+            panels.add(reopened, fixture("blue"), "stale.png", image)
+        gallery.change(reopened, "deleteresult", latest["id"], {"job": latest_job, "confirm": True})
+        self.assertIsNone(reopened.gallery()[0]["latest"])
+        self.assertEqual(reopened.results(self.style), [])
+
+    def test_delete_rejects_changed_files_busy_panels_and_overwrites(self):
+        job = generation.prepare(self.lib, self.style, "paint")
+        output = generation.finish(self.lib, job, fixture(), "out.png")
+        image = output["id"]
+        panel = panels.from_image(self.lib, image)["id"]
+        self.lib.path(output).write_bytes(fixture("blue"))
+        with self.assertRaises(ValueError):
+            self.lib.delete_result(image, job)
+        self.assertEqual(self.lib.path(output).read_bytes(), fixture("blue"))
+        self.lib.path(output).write_bytes(fixture())
+        with self.lib.connect(True) as db:
+            db.execute("UPDATE ui_panels SET state='generating' WHERE id=?", (panel,))
+        with self.assertRaises(ValueError):
+            self.lib.delete_result(image, job)
+        with self.lib.connect(True) as db:
+            db.execute("UPDATE ui_panels SET state='ready' WHERE id=?", (panel,))
+        target = self.lib.roots["panels"] / f"{panel}.png"
+        target.parent.mkdir(exist_ok=True)
+        target.write_bytes(fixture("green"))
+        with self.assertRaises(FileExistsError):
+            self.lib.delete_result(image, job)
+        self.assertEqual(target.read_bytes(), fixture("green"))
+        self.assertEqual(self.lib.read(output), fixture())
+        self.assertEqual(panels.get(self.lib, panel)["image"], image)
+        self.assertEqual(self.lib.results(self.style)[0]["id"], image)
+
+    def test_failed_delete_commit_restores_generated_bytes_and_panel_link(self):
+        job = generation.prepare(self.lib, self.style, "paint")
+        output = generation.finish(self.lib, job, fixture(), "out.png")
+        image = output["id"]
+        key = panels.from_image(self.lib, image)["id"]
+        with self.lib.connect(True) as db:
+            # Fail at commit after the file operations, not at the UPDATE statement.
+            db.execute("CREATE TABLE commit_check (id TEXT REFERENCES images DEFERRABLE INITIALLY DEFERRED)")
+            db.execute("CREATE TRIGGER fail_delete AFTER UPDATE OF active ON images BEGIN INSERT INTO commit_check VALUES ('missing'); END")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.lib.delete_result(image, job)
+        self.assertEqual(self.lib.read(output), fixture())
+        self.assertEqual(panels.get(self.lib, key)["image"], image)
+        self.assertFalse((self.lib.roots["panels"] / f"{key}.png").exists())
+        self.assertEqual(self.lib.results(self.style)[0]["id"], image)
+
+    def test_history_compares_the_exact_submitted_image(self):
+        target = self.lib.add(self.style, fixture("orange"), "before.png")
+        style = self.lib.add(self.style, fixture("blue"), "palette.png")
+        unused = self.lib.add(self.style, fixture("purple"), "unused.png")
+        edit = generation.prepare(self.lib, self.style, "edit", edit=target["id"], selected=[style["id"], target["id"]])
+        external = generation.prepare(self.lib, self.style, "external", source=("input.png", fixture("yellow")))
+        for job in (edit, external):
+            generation.finish(self.lib, job, fixture("black"), "after.png", used_prepared=True)
+        self.lib.update(self.style, 4, disable=[target["id"], style["id"]])
+        self.lib.add(self.style, fixture("pink"), "new.png")
+        with running(Server(self.lib, 0)) as port:
+            http = HTTPConnection("127.0.0.1", port, timeout=3)
+            self.addCleanup(http.close)
+            http.request("GET", "/api/results/" + self.style)
+            new, old = json.load(http.getresponse())
+            self.assertEqual(new["target"], external)
+            self.assertEqual(old["target"], target["id"])
+            self.assertEqual(old["inputs"], [target["id"], style["id"]])
+            self.assertNotIn("path", new)
+            self.assertNotIn("snapshot", new)
+
+            def preview(key, image, status=200):
+                http.request("GET", f"/api/input/{key}?image={image}")
+                response = http.getresponse()
+                self.assertEqual(response.status, status)
+                return response.read()
+
+            for item, color in [(new, "yellow"), (old, "orange")]:
+                data = preview(item["job"], item["target"])
+                self.assertEqual(Image.open(BytesIO(data)).tobytes(), Image.open(BytesIO(fixture(color))).tobytes())
+            preview(edit, unused["id"], 400)
+            preview(edit, external, 400)
+            self.lib.path(target).write_bytes(fixture("gray"))
+            preview(edit, target["id"], 400)
+            self.lib.path(target).unlink()
+            preview(edit, target["id"], 404)
+            self.assertTrue(preview(edit, style["id"]))
+            self.assertTrue(generation.history(self.lib, edit)["output"]["available"])
+
+    def test_style_only_comparison_keeps_selection_and_text_has_no_input(self):
+        text = generation.prepare(self.lib, self.style, "text")
+        generation.finish(self.lib, text, fixture(), "out.png")
+        refs = [self.lib.add(self.style, fixture(color), color)["id"] for color in ("red", "blue", "green")]
+        selected = generation.prepare(self.lib, self.style, "reference", selected=refs[::-2])
+        generation.finish(self.lib, selected, fixture(), "out.png")
+        reference, plain = self.lib.results(self.style)
+        self.assertEqual(reference["inputs"], refs[::-2])
+        self.assertIsNone(reference["target"])
+        self.assertEqual(plain["inputs"], [])
+        self.assertIsNone(plain["target"])
+
+    def test_legacy_job_and_unconfirmed_handoff(self):
+        job = generation.prepare(self.lib, self.style, "archive")
+        self.assertNotIn("图1", generation.recipe(self.lib, job)["snapshot"]["prompts"]["common"])
+        result = generation.finish(self.lib, job, fixture(), "old.png")
+        self.assertNotIn("render", [s["kind"] for s in generation.history(self.lib, job)["steps"]])
+        with self.lib.connect(True) as db:
+            db.execute("UPDATE jobs SET snapshot=json_remove(snapshot,'$.prompts') WHERE id=?", (job,))
+            db.execute("DROP TABLE job_steps")
+        reopened = Library(self.root)
+        generation.step(reopened, job, "复核", "已核对")
+        record = generation.history(reopened, job)
+        self.assertEqual(record["result"], result["id"])
+        self.assertEqual([s["kind"] for s in record["steps"]], ["legacy", "legacy", "note"])
+        self.assertEqual(record["prompt"], "archive")
+        self.assertNotIn("prompts", record["snapshot"])
 
     def test_source_canvas_roundtrip(self):
         ref = self.lib.add(self.style, fixture(), "ignored.png")

@@ -79,6 +79,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json({"error": "地址无效"}, 404)
             action, key = route.groups()
             if self.command == "GET":
+                if action == "input":
+                    image = parse_qs(url.query, max_num_fields=1)["image"][0]
+                    with self.server.image_slots:
+                        return self.thumbnail(generation.preview_input(self.library, key, image))
                 return self.get_resource(action, key)
             length = int(self.headers.get("Content-Length", "-1"))
             maximum = photoshop.MAX_DOCUMENT if action == "panel" else MAX_BYTES if action in ("upload", "finish", "layer") else 128 * 1024
@@ -118,6 +122,13 @@ class Handler(BaseHTTPRequestHandler):
 
     do_GET = do_POST = dispatch
 
+    def thumbnail(self, data):
+        image, extension = original(data)
+        image.thumbnail((420, 420), Image.Resampling.LANCZOS)
+        stream = BytesIO()
+        image.save(stream, "PNG")
+        return self.send_bytes(stream.getvalue(), "image/png")
+
     def get_resource(self, action, key):
         library = self.library
         match action:
@@ -144,9 +155,9 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_bytes(toolkit.bundle(library, key), "application/zip", filename=f"UI-{key}.zip")
             case "styles" | "gallery":
                 paths = {k: str(v) for k, v in library.roots.items()}
-                styles = gallery.query(library, action)["styles"] if action == "gallery" else library.listing()
-                return self.json(dict(styles=styles, local=bool(library.sd_port), paths=paths, agentLimit=generation.AGENT_LIMIT, cacheOverride=library.cache_override))
-            case "style":
+                data = gallery.query(library, action) if action == "gallery" else dict(styles=library.listing(), agentLimit=generation.AGENT_LIMIT)
+                return self.json(dict(data, local=bool(library.sd_port), paths=paths, cacheOverride=library.cache_override))
+            case "style" | "results" | "job":
                 return self.json(gallery.query(library, action, key))
             case "file" | "thumb":
                 with self.server.image_slots:
@@ -154,11 +165,7 @@ class Handler(BaseHTTPRequestHandler):
                     data = library.read(item)
                     if action == "file":
                         return self.send_bytes(data, "image/" + ("jpeg" if item["ext"] == "jpg" else item["ext"]))
-                    image, extension = original(data)
-                    image.thumbnail((420, 420), Image.Resampling.LANCZOS)
-                    stream = BytesIO()
-                    image.save(stream, "PNG")
-                    return self.send_bytes(stream.getvalue(), "image/png")
+                    return self.thumbnail(data)
             case "zip":
                 path = splitting.archive_path(library, key)
                 return self.send_bytes(path.read_bytes(), "application/zip", filename=path.name)

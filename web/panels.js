@@ -1,4 +1,4 @@
-import { $, api as request, esc, icon, notify } from './common.js'
+import { $, api as request, bindIdentity, esc, icon, notify } from './common.js'
 
 const labels = {background:'背景',panel:'面板',button:'按钮',icon:'图标',illustration:'插图',label:'文字'}
 
@@ -38,8 +38,7 @@ function createScreen(summary) {
   root.setAttribute('aria-labelledby', 'screen-' + id)
   body.id = 'screenBody-' + id
   fold.setAttribute('aria-controls', body.id)
-  find('.screenId').textContent = 'ID ' + id
-  find('.screenId').onclick = () => copy(id)
+  bindIdentity(find('.screenId'), {type:'panel', name, id, url:new URL('/panels#' + id, location.origin).href, notify})
   sheet.style.width = width + 'px'
   sheet.style.height = height + 'px'
   find('.source').onerror = () => {

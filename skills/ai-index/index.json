@@ -12,7 +12,8 @@
       "document": "skills/ai-index/cache/README.md",
       "sources": ["artstation/library.py", "artstation/gallery.py", "artstation/__init__.py"],
       "code_targets": [
-        {"id":"add","file":"artstation/library.py","symbol":"Library.add","anchor":"def add(self, style, data, filename, *, job=None, replace=None):","summary":"Verify bytes and bind them to a reference or job."},
+        {"id":"add","file":"artstation/library.py","symbol":"Library.add","anchor":"def add(self, style, data, filename, *, job=None, replace=None, steps=()):","summary":"Verify bytes and commit the result with its steps once."},
+        {"id":"delete-result","file":"artstation/library.py","symbol":"Library.delete_result","anchor":"def delete_result(self, image_id, job):","summary":"Delete one verified output while retaining the job and detaching linked panel originals."},
         {"id":"update","file":"artstation/library.py","symbol":"Library.update","anchor":"def update(self, style, revision, *, name=None, notes=None, comment=\"\", enable=(), disable=()):","summary":"Apply review changes against the displayed revision."}
       ]
     },
@@ -23,7 +24,10 @@
       "sources": ["artstation/generation.py", "skills/artstation"],
       "dependencies": [{"module":"library","reason":"Freeze the active reference set and verify result bytes."}],
       "code_targets": [
-        {"id":"prepare","file":"artstation/generation.py","symbol":"prepare","anchor":"def prepare(library, style, prompt, engine=\"agent\", edit=None, selected=None):","summary":"Bind the style revision and selected ordered reference hashes for a request."},
+        {"id":"prepare","file":"artstation/generation.py","symbol":"prepare","anchor":"def prepare(library, style, prompt, engine=\"agent\", edit=None, selected=None, *, source=None, request=None):","summary":"Bind optional job-only source, ordered hashes and frozen prompts to the style revision."},
+        {"id":"prompts","file":"artstation/generation.py","symbol":"prompts","anchor":"def prompts(engine, snapshot, prompt, request):","summary":"Compose the engine input from the brief, common image rules and frozen notes."},
+        {"id":"history","file":"artstation/generation.py","symbol":"history","anchor":"def history(library, job):","summary":"Read one path-free snapshot, observed steps and output, including legacy milestones."},
+        {"id":"input-preview","file":"artstation/generation.py","symbol":"preview_input","anchor":"def preview_input(library, job, image):","summary":"Resolve one hash-verified input from the completed job, including inactive and job-only originals."},
         {"id":"render","file":"artstation/generation.py","symbol":"run","anchor":"def run(library, job):","summary":"Resolve a local job and record the outcome."}
       ]
     },
@@ -56,7 +60,12 @@
         {"id":"route","file":"artstation/server.py","symbol":"Handler.dispatch","anchor":"def dispatch(self):","summary":"Validate local requests and route images by ID."},
         {"id":"main","file":"station.py","symbol":"main","anchor":"def main(args):","summary":"Select storage and run the requested operation."},
         {"id":"workspace","file":"web/app.js","symbol":"showWorkspace","anchor":"function showWorkspace() {","summary":"Switch views in one document and retain each workspace's local state."},
-        {"id":"gallery","file":"web/gallery.js","symbol":"createPanel","anchor":"function createPanel(id) {","summary":"Bind one panel's references, settings and on-demand result history to a style ID."}
+        {"id":"identity","file":"web/common.js","symbol":"bindIdentity","anchor":"function bindIdentity(button, {type, name, id, url, notify}) {","summary":"Copy a named collection or panel link with its exact ID. Shift-click copies the ID alone."},
+        {"id":"gallery","file":"web/gallery.js","symbol":"createPanel","anchor":"function createPanel(id) {","summary":"Bind one panel's references, settings and on-demand result history to a style ID."},
+        {"id":"references","file":"web/gallery.js","symbol":"renderSources","anchor":"function renderSources() {","summary":"Render the reference row beside a persistent add button. The file picker, drop and paste use the same collection upload path."},
+        {"id":"comparison","file":"web/gallery.js","symbol":"setupComparison","anchor":"function setupComparison(card, item) {","summary":"Switch a result between its generated image and original, ordered references or request."},
+        {"id":"result-actions","file":"web/gallery.js","symbol":"resultActions","anchor":"function resultActions(item) {","summary":"Offer comparison, record, split, download and confirmed file deletion in a thumbnail popover."},
+        {"id":"record","file":"web/gallery.js","symbol":"showRecord","anchor":"function showRecord(record) {","summary":"Inspect and copy per-image production steps and exact prompts."}
       ]
     },
     {

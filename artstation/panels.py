@@ -22,6 +22,8 @@ def add(library, data, name, image=None):
     try:
         with library.connect(True) as db:
             if image:
+                # The result may have been deleted between reading it and acquiring the write lock.
+                one(db, "SELECT id FROM images WHERE id=? AND sha=? AND (kind='reference' OR active=1)", (image, digest))
                 existing = db.execute("SELECT id FROM ui_panels WHERE image=? AND sha=?", (image, digest)).fetchone()
                 if existing:
                     return dict(existing)

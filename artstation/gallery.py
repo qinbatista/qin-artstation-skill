@@ -4,9 +4,14 @@ from . import generation
 
 def query(library, action, key=None):
     if action == "gallery":
-        return {"styles": library.gallery(), "agentLimit": generation.AGENT_LIMIT}
+        return {"styles": library.gallery(), "agentLimit": generation.AGENT_LIMIT,
+                "jobHistory": True, "deleteResult": True}
     if action == "style":
         return library.show(key)
+    if action == "results":
+        return library.results(key)
+    if action == "job":
+        return generation.history(library, key)
     raise LookupError("地址无效")
 
 
@@ -19,6 +24,10 @@ def change(library, action, key, body):
         return library.update(key, **body)
     if action == "promote":
         return library.promote(key, replace=body.get("replace") is True)
+    if action == "deleteresult":
+        if body.get("confirm") is not True:
+            raise ValueError("请先确认删除生成文件")
+        return library.delete_result(key, body["job"])
     if action == "generate":
         job = generation.prepare(library, key, body["prompt"], body.get("engine", "agent"),
                                  body.get("edit"), body.get("selected"))
@@ -31,6 +40,6 @@ def change(library, action, key, body):
 def upload(library, action, key, data, name):
     if action not in ("upload", "finish"):
         raise LookupError("地址无效")
-    job = key if action == "finish" else None
-    style = generation.recipe(library, key)["style"] if job else key
-    return library.add(style, data, name, job=job)
+    if action == "finish":
+        return generation.finish(library, key, data, name)
+    return library.add(key, data, name)

@@ -5,8 +5,7 @@ from pathlib import Path
 import sqlite3
 import sys
 
-from artstation import exchange, generation, layers, panels, photoshop, splitting, toolkit
-from artstation.codex_panel import Codex
+from artstation import generation
 from artstation.library import Library, MAX_BYTES, ROOT, uid
 
 
@@ -38,13 +37,25 @@ def parser():
     generate = sub.add_parser("generate")
     generate.add_argument("style")
     generate.add_argument("prompt")
-    generate.add_argument("--edit", help="Active reference image ID to revise")
+    target = generate.add_mutually_exclusive_group()
+    target.add_argument("--edit", help="Active reference image ID to revise")
+    target.add_argument("--source", type=Path, help="Job-only edit original, outside the reference collection")
+    generate.add_argument("--request", help="Original user request when the prompt is a refined brief")
     generate.add_argument("--reference", action="append", help="Choose an active image ID for this Codex request. Repeat up to five times.")
     generate.add_argument("--engine", choices=["agent", "local", "pattern"], default="agent")
     sub.add_parser("job").add_argument("job")
+    step = sub.add_parser("step", help="Log an observed action, intermediate prompt or retrospective note")
+    step.add_argument("job")
+    step.add_argument("name")
+    step.add_argument("--detail", default="")
+    step.add_argument("--prompt", default="")
     finish = sub.add_parser("finish")
     finish.add_argument("job")
     finish.add_argument("file", type=Path)
+    sent = finish.add_mutually_exclusive_group()
+    sent.add_argument("--used-prepared", action="store_true", help="Confirm the frozen prompt was used verbatim")
+    sent.add_argument("--sent-prompt", help="Exact prompt used if it differed from the handoff")
+    finish.add_argument("--check", default="", help="Observed visual checks, recorded with this result")
     sub.add_parser("cancel").add_argument("job")
     sub.add_parser("panel-add").add_argument("file", type=Path)
     sub.add_parser("panels")
@@ -86,6 +97,9 @@ def main(args):
     config = json.loads(settings.read_text(encoding="utf-8")) if settings.exists() else {}
     cache = args.cache.expanduser().resolve() if args.cache else None
     library = Library(cache, config)
+    if args.command.startswith("panel"):
+        from artstation import exchange, layers, panels, photoshop, toolkit
+        from artstation.codex_panel import Codex
     match args.command:
         case "serve":
             from artstation.server import serve
@@ -103,15 +117,19 @@ def main(args):
         case "promote":
             return library.promote(args.image, args.replace)
         case "generate":
-            key = generation.prepare(library, args.style, args.prompt, args.engine, args.edit, args.reference)
+            source = (args.source.name, load(args.source)) if args.source else None
+            key = generation.prepare(library, args.style, args.prompt, args.engine, args.edit, args.reference, source=source, request=args.request)
             if args.engine != "agent":
                 generation.run(library, key)
             return generation.recipe(library, key)
         case "job":
             return generation.recipe(library, args.job)
+        case "step":
+            return generation.step(library, args.job, args.name, args.detail, args.prompt)
         case "finish":
-            record = generation.recipe(library, args.job)
-            return library.add(record["style"], load(args.file), args.file.name, job=args.job)
+            item = generation.finish(library, args.job, load(args.file), args.file.name, used_prepared=args.used_prepared, sent_prompt=args.sent_prompt, check=args.check)
+            record = generation.history(library, args.job)
+            return dict(item, path=str(library.path(item)), job=args.job, state=record["state"], result=record["result"], steps=record["steps"])
         case "cancel":
             return generation.cancel(library, args.job)
         case "panel-add":
@@ -153,6 +171,7 @@ def main(args):
                 stream.write(data)
             return {"path": str(path)}
         case "split":
+            from artstation import splitting
             if args.grid:
                 spec = dict(mode="grid", rows=args.grid[0], columns=args.grid[1])
             elif args.auto:

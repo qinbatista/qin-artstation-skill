@@ -11,6 +11,7 @@ const glyphs = {
   copy: 'M9 9h12v12H9zM5 15H3V3h12v2',
   close: 'M6 6l12 12M18 6 6 18',
   edit: 'M4 20l5-1L21 7l-4-4L5 15zM14 6l4 4',
+  trash: 'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7',
   history: 'M3 4v5h5M3.4 9A9 9 0 1 1 4 16M12 7v5l3 2',
   split: 'M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z',
   chevron: 'M6 9l6 6 6-6',
@@ -25,6 +26,42 @@ function icon(name) {
   return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${glyphs[name]}"/></svg>`
 }
 const esc = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
+
+async function copyReference(text, link) {
+  if (link && navigator.clipboard?.write && window.ClipboardItem) {
+    try {
+      await navigator.clipboard.write([new ClipboardItem({
+        'text/plain': new Blob([text], {type:'text/plain'}),
+        'text/html': new Blob([link], {type:'text/html'}),
+      })])
+      return
+    } catch { /* Some embedded browsers only allow plain text. */ }
+  }
+  await navigator.clipboard.writeText(text)
+}
+
+export function bindIdentity(button, {type, name, id, url, notify}) {
+  const style = type === 'style'
+  const kind = style ? '画风集合' : 'UI 拆图面板'
+  const subject = `${kind}「${name.replace(/[\r\n]+/g, ' ')}」`
+  const label = `Qin Artstation · ${subject} · ID ${id}`
+  const text = url ? label + '\n' + url : label
+  const link = url && `<a href="${esc(url)}">${esc(label)}</a>`
+  button.innerHTML = `<span class="idKind">${style ? '画风' : '拆图'}<span> ID</span></span>
+    <span class="idSymbol">${icon(style ? 'spark' : 'split')}</span>
+    <span class="idValue">${esc(id)}</span>${icon('copy')}`
+  button.setAttribute('aria-label', `复制${style ? '' : ' '}${subject}的 ID ${id}${url ? ' 和链接' : ''}`)
+  button.title = (url ? '复制名称、ID 和链接' : '复制名称和 ID') + ' · Shift + 点击只复制 ID'
+  button.onclick = async event => {
+    const value = event.shiftKey ? id : text
+    try {
+      await copyReference(value, !event.shiftKey && link)
+      notify(event.shiftKey ? '已复制 ID' : url ? '已复制名称、ID 和链接' : '已复制名称和 ID')
+    } catch {
+      window.prompt('请手动复制', value)
+    }
+  }
+}
 
 export function notifier($) {
   let toastTimer

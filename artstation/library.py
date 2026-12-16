@@ -1,5 +1,5 @@
 """SQLite owns relationships. Disk files keep the original bytes."""
-from contextlib import closing, contextmanager
+from contextlib import ExitStack, closing, contextmanager
 from hashlib import sha256
 from io import BytesIO
 import json
@@ -32,6 +32,11 @@ CREATE TABLE IF NOT EXISTS jobs(
     result TEXT UNIQUE REFERENCES images, created INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS style_jobs ON jobs(style);
+CREATE TABLE IF NOT EXISTS job_steps(
+    job TEXT NOT NULL REFERENCES jobs, created INTEGER NOT NULL,
+    name TEXT NOT NULL, detail TEXT NOT NULL, prompt TEXT NOT NULL, kind TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS steps_by_job ON job_steps(job);
 CREATE TABLE IF NOT EXISTS reviews(
     style TEXT NOT NULL REFERENCES styles, revision INTEGER, comment TEXT NOT NULL, created INTEGER NOT NULL
 );
@@ -93,6 +98,13 @@ def uid():
     return secrets.token_hex(6)
 
 
+def log_step(db, job, name, detail="", prompt="", kind="event"):
+    if not isinstance(prompt, str) or len(prompt) > 16000:
+        raise ValueError("步骤提示词不可超过 16000 个字符")
+    values = (job, int(time.time()), clean(name, 80, True), clean(detail, 2000), prompt, kind)
+    db.execute("INSERT INTO job_steps(job,created,name,detail,prompt,kind) VALUES(?,?,?,?,?,?)", values)
+
+
 class Library:
     def __init__(self, cache=None, config=None):
         config = config or {}
@@ -121,8 +133,12 @@ class Library:
                 yield db
 
     def path(self, item):
-        root = self.roots[item["kind"]]
-        path = root / item["style"] / f"{item['id']}.{item['ext']}"
+        if item["kind"] == "source":
+            root = self.roots["reference"]
+            path = root / item["style"] / "inputs" / f"{item['id']}.{item['ext']}"
+        else:
+            root = self.roots[item["kind"]]
+            path = root / item["style"] / f"{item['id']}.{item['ext']}"
         if not path.resolve().is_relative_to(root) or path.is_symlink():
             raise ValueError("文件路径无效")
         return path
@@ -163,8 +179,9 @@ class Library:
         with self.connect() as db:
             rows = db.execute("""
                 SELECT s.*,
-                  (SELECT id FROM images WHERE style=s.id AND kind='generated'
+                  (SELECT id FROM images WHERE style=s.id AND kind='generated' AND active=1
                    ORDER BY rowid DESC LIMIT 1) AS latest,
+                  (SELECT count(*) FROM images WHERE style=s.id AND kind='generated' AND active=1) AS resultCount,
                   EXISTS(SELECT 1 FROM reviews WHERE style=s.id) AS reviewed
                 FROM styles s ORDER BY s.rowid""")
             styles = {row["id"]: dict(row, references=[]) for row in rows}
@@ -175,6 +192,60 @@ class Library:
                 self.describe(item)
                 styles[item["style"]]["references"].append(item)
             return list(styles.values())
+
+    def results(self, style):
+        """Keep prompts and full input snapshots out of the thumbnail strip."""
+        with self.connect() as db:
+            one(db, "SELECT id FROM styles WHERE id=?", (style,))
+            rows = db.execute("""
+                SELECT i.id,i.kind,i.name,i.width,i.height,i.active,i.style,i.ext,j.id AS job,
+                  coalesce(json_extract(j.snapshot,'$.source'),json_extract(j.snapshot,'$.edit')) AS target,
+                  json_extract(j.snapshot,'$.references') AS inputs
+                FROM images i JOIN jobs j ON j.result=i.id
+                WHERE i.style=? AND i.kind='generated' AND i.active=1 AND j.state='done' ORDER BY i.rowid DESC""", (style,))
+            items = [dict(row) for row in rows]
+            for item in items:
+                item["inputs"] = [ref["id"] for ref in json.loads(item["inputs"])]
+                self.describe(item)
+            return items
+
+    def delete_result(self, image_id, job):
+        """Remove one generated file. Preserve its job and any panel using its bytes."""
+        with ExitStack() as rollback:
+            with self.connect(True) as db:
+                item = one(db, """
+                    SELECT i.* FROM images i JOIN jobs j ON j.result=i.id AND j.style=i.style
+                    WHERE i.id=? AND i.kind='generated' AND i.active=1 AND j.id=? AND j.state='done'""",
+                    (image_id, job))
+                data = self.read(item)
+                panels = db.execute("SELECT id,ext,sha,state FROM ui_panels WHERE image=?", (image_id,))
+                for panel in panels:
+                    if panel["state"] in ("planning", "generating"):
+                        raise ValueError("正在拆图，请等拆图结束后再删除")
+                    if panel["sha"] != item["sha"] or panel["ext"] != item["ext"]:
+                        raise ValueError("拆图底图与生成图不一致，无法删除")
+                    root = self.roots["panels"]
+                    root.mkdir(parents=True, exist_ok=True)
+                    target = root / f"{panel['id']}.{item['ext']}"
+                    if target.parent.resolve() != root:
+                        raise ValueError("拆图底图路径无效")
+                    with target.open("xb") as stream:
+                        rollback.callback(target.unlink, missing_ok=True)
+                        stream.write(data)
+                    if target.read_bytes() != data:
+                        raise ValueError("拆图底图保存失败")
+                db.execute("UPDATE ui_panels SET image=NULL WHERE image=?", (image_id,))
+                db.execute("UPDATE images SET active=0 WHERE id=?", (image_id,))
+                path = self.path(item)
+                path.unlink()
+                rollback.callback(self._restore_result, path, data)
+            rollback.pop_all()
+        return {"id": image_id}
+
+    @staticmethod
+    def _restore_result(path, data):
+        with path.open("xb") as stream:
+            stream.write(data)
 
     def show(self, style, paths=False):
         with self.connect() as db:
@@ -210,7 +281,7 @@ class Library:
 
     decode_reference = staticmethod(original)
 
-    def add(self, style, data, filename, *, job=None, replace=None):
+    def add(self, style, data, filename, *, job=None, replace=None, steps=()):
         image, ext = original(data) if job else self.decode_reference(data)
         kind = "generated" if job else "reference"
         item = dict(id=uid(), style=style, kind=kind, name=clean(filename, 255, True), ext=ext, width=image.width, height=image.height, sha=sha256(data).hexdigest(), created=int(time.time()))
@@ -255,6 +326,9 @@ class Library:
                     db.execute("""INSERT INTO images(id,style,kind,name,ext,width,height,sha,created) VALUES(:id,:style,:kind,:name,:ext,:width,:height,:sha,:created)""", item)
                 if job:
                     db.execute("UPDATE jobs SET state='done',result=?,error=NULL WHERE id=?", (item["id"], job))
+                    for step in steps:
+                        log_step(db, job, *step)
+                    log_step(db, job, "校验并登记原图", f"{image.width} × {image.height} · {ext.upper()} · SHA-256 已核对")
         except Exception:
             if target is not None:
                 target.unlink(missing_ok=True)
