@@ -12,17 +12,20 @@ const glyphs = {
   chevron: 'M6 9l6 6 6-6',
   more: 'M5 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2M12 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2M19 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2',
   eye: 'M2 12q10-16 20 0-10 16-20 0M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
-  layers: 'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
+  image: 'M11 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-6M3 17l5-5 4 4 4-4 4 4M9 8a1 1 0 1 1-2 0 1 1 0 1 1 2 0M18 2v8m-4-4h8',
+  text: 'M4 8V5h16v3M12 5v14m-4 0h8',
   download: 'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4',
   review: 'M3 4h18v13H9l-5 4v-4H3zM7 10l3 3 6-6',
 }
 function icon(name) {
   return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${glyphs[name]}"/></svg>`
 }
-document.querySelectorAll('[data-icon]').forEach(el => { el.innerHTML = icon(el.dataset.icon) })
+for (const scope of [document, $('#collection').content]) {
+  scope.querySelectorAll('[data-icon]').forEach(el => { el.innerHTML = icon(el.dataset.icon) })
+}
 const esc = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
-let settings, style, serial = 0, toastTimer
-let showDisabled = false
+const panels = new Map()
+let settings, serial = 0, toastTimer
 const engines = {agent:'Codex', pattern:'本地纹样', local:'本机模型'}
 
 function notify(text) {
@@ -75,54 +78,38 @@ function handoff(text, title) {
 function libraryHint() {
   return settings.cacheOverride ? `本次使用独立资料库，所有 station.py 命令请在子命令前加 --cache，路径为 ${JSON.stringify(settings.cacheOverride)}。` : ''
 }
-function editor(current) {
-  popup(current ? '重命名图集' : '新建图集', `<form id="editor">
-    <input required autofocus name="name" aria-label="图集名称" placeholder="图集名称" autocomplete="off" value="${esc(current?.name || '')}">
-    <footer><button class="primary">${current ? '保存' : '创建'}</button></footer></form>`)
-  if (current) $('#editor input').select()
+function editor(current, prompt=false) {
+  const title = prompt ? '画风提示词' : current ? '重命名' : '新建画风集合'
+  const field = prompt
+    ? `<textarea autofocus name="notes" aria-label="画风提示词" rows="6" maxlength="2000" placeholder="每次用这个画风 ID 生图时沿用">${esc(current.notes)}</textarea>`
+    : `<input required autofocus name="name" aria-label="集合名称" placeholder="集合名称" autocomplete="off" value="${esc(current?.name || '')}">`
+  popup(title, `<form id="editor">${field}<footer><button class="primary">${current ? '保存' : '创建'}</button></footer></form>`)
+  if (current && !prompt) $('#editor input').select()
   $('#editor').onsubmit = guard(async event => {
     event.preventDefault()
     const body = Object.fromEntries(new FormData(event.target))
     if (current) body.revision = current.revision
     const result = await api(current ? 'update/' + current.id : 'create', body)
     modal.close()
-    select(result.id)
+    await refresh()
+    if (!current) panels.get(result.id)?.reveal()
   })
 }
-function select(id) {
-  if (location.hash === '#' + id) return guard(() => refresh(true))()
-  location.hash = id
-}
-function revealAlbum() {
-  $('#styles [aria-current]')?.scrollIntoView({block:'nearest', inline:'nearest', container:'nearest'})
-}
-function albumIcon(id) {
-  const cover = id ? `<img src="/api/thumb/${id}" loading="lazy" alt="">` : icon('layers')
-  return `<span class="albumIcon" aria-hidden="true">${cover}</span>`
-}
-$('#styles').addEventListener('error', ({target}) => {
-  if (target.matches('.albumIcon img')) target.parentElement.innerHTML = icon('layers')
-}, true)
-new ResizeObserver(revealAlbum).observe($('#styles'))
 
-// Remember the album bar and references only. History opens on demand.
-const folds = document.querySelectorAll('.fold')
-function setExpanded(button, expanded) {
-  const target = button.getAttribute('aria-controls')
-  button.setAttribute('aria-expanded', expanded)
-  $('#' + target).hidden = !expanded
-  if (target === 'styles') button.title = expanded ? '收起图集' : '展开图集'
-}
-function foldKey(button) {
-  const target = button.getAttribute('aria-controls')
-  return 'artstation.fold.' + (target === 'styles' ? target : style.id + '.' + target)
-}
-for (const button of folds) {
-  button.onclick = () => {
-    const expanded = button.getAttribute('aria-expanded') !== 'true'
-    setExpanded(button, expanded)
-    try { sessionStorage.setItem(foldKey(button), expanded ? 'open' : 'closed') }
-    catch { /* Storage may be unavailable in private browsing. */ }
+function setupMenu(button, menu) {
+  button.setAttribute('popovertarget', menu.id)
+  menu.onbeforetoggle = event => {
+    if (event.newState !== 'open') return
+    const rect = button.getBoundingClientRect()
+    const below = innerHeight - rect.bottom
+    const up = below < 248 && rect.top > below
+    menu.style.right = Math.max(8, innerWidth - Math.max(202, rect.right)) + 'px'
+    menu.style.top = up ? 'auto' : rect.bottom + 4 + 'px'
+    menu.style.bottom = up ? innerHeight - rect.top + 4 + 'px' : 'auto'
+    menu.style.maxHeight = Math.max(0, (up ? rect.top : below) - 12) + 'px'
+  }
+  menu.onclick = event => {
+    if (event.target.closest('button')) menu.hidePopover()
   }
 }
 
@@ -140,87 +127,128 @@ function card(item) {
     <img alt="${esc(item.name)}" src="/api/thumb/${item.id}" loading="lazy">${disabled}</button>
     <button data-split="${item.id}" class="square" title="拆图" aria-label="拆图 ${esc(item.name)}">${icon('split')}</button></div>`
 }
-const records = $('#records')
-function renderHistory() {
-  const results = $('#results')
-  if (!records.open || !style) {
-    results.replaceChildren()
-    return
-  }
-  const outputs = style.images.filter(i => i.kind === 'generated').reverse()
-  results.className = 'grid results ' + galleryShape(outputs)
-  results.innerHTML = outputs.map(card).join('')
-}
-records.ontoggle = renderHistory
+function createPanel(id) {
+  const root = $('#collection').content.firstElementChild.cloneNode(true)
+  const find = selector => root.querySelector(selector)
+  const fold = find('.fold')
+  const body = find('.body')
+  const menu = find('.menu')
+  const sources = find('.sources')
+  const records = find('.records')
+  const results = find('.results')
+  const key = 'artstation.fold.' + id + '.refs'
+  let style, showDisabled = false, historyRequest = 0
 
-function render() {
-  const refs = style.images.filter(i => i.kind === 'reference')
-  const enabled = refs.filter(i => i.active)
-  const selected = showDisabled ? refs : enabled
-  $('#styleName').textContent = style.name
-  $('#copyStyle span').textContent = 'ID ' + style.id
-  $('#history').hidden = !style.reviews.length
-  $('#disabledRefs').hidden = refs.length === enabled.length
-  $('#disabledRefs span:last-child').textContent = showDisabled ? '隐藏停用' : '查看停用'
-  $('#upload').hidden = !selected.length
-  $('#refs').className = 'grid sources ' + galleryShape(selected)
-  $('#refs').innerHTML = selected.length ? selected.map(card).join('') :
-    `<button class="dropbox" title="PNG、JPG、WebP · 最大 32 MB">${icon('plus')}添加参考图</button>`
-  records.hidden = !style.images.some(i => i.kind === 'generated')
-  if (records.open) renderHistory()
-}
-async function refresh(force=false) {
-  const ticket = ++serial
-  const data = await api('styles')
-  if (ticket !== serial) return
-  const id = data.styles.find(s => s.id === location.hash.slice(1))?.id || data.styles[0]?.id
-  const current = id ? await api('style/' + id) : null
-  if (ticket !== serial) return
-  const changed = JSON.stringify(settings) !== JSON.stringify(data)
-  settings = data
-  $('#welcome').hidden = !!id
-  $('#albumBar').hidden = !id
-  $('#workspace').hidden = !id
-  $('#styleTools').hidden = !id
-  if (id !== style?.id) records.open = false
-  if (!id) {
-    style = null
-    return
+  root.dataset.style = id
+  root.tabIndex = -1
+  find('.name').id = 'name-' + id
+  root.setAttribute('aria-labelledby', 'name-' + id)
+  body.id = 'body-' + id
+  fold.setAttribute('aria-controls', body.id)
+  menu.id = 'actions-' + id
+  setupMenu(find('.options'), menu)
+  find('.copyStyle span').textContent = 'ID ' + id
+  find('.copyStyle').onclick = guard(() => copy(id))
+  find('.upload').onclick = () => choose(id)
+  find('.rename').onclick = () => editor(style)
+  find('.prompt').onclick = () => editor(style, true)
+  find('.review').onclick = () => handoff(`请按 skills/artstation/SKILL.md 审查画风集合 ${id}。${libraryHint()}查看实际参考图和生成图，给出具体差异和改进建议，记录审查意见。修改画风或替换参考图前先让我确认。`, 'AI 审查画风')
+  find('.history').onclick = guard(async () => {
+    const current = await api('style/' + id)
+    popup('审查记录', current.reviews.map(r => `<p class="notes">v${r.revision}　${esc(r.comment)}</p>`).join(''))
+  })
+  find('.disabledRefs').onclick = () => {
+    showDisabled = !showDisabled
+    setExpanded(true)
+    renderSources()
   }
-  if (id !== style?.id) {
-    history.replaceState(null,'','#' + id)
-    showDisabled = false
-    window.scrollTo(0,0)
+
+  function setExpanded(expanded) {
+    fold.setAttribute('aria-expanded', expanded)
+    body.hidden = !expanded
+    if (!expanded) records.open = false
+    try { sessionStorage.setItem(key, expanded ? 'open' : 'closed') }
+    catch { /* Storage can be unavailable in private browsing. */ }
   }
-  if (changed) {
-    const names = new Map()
-    for (const s of data.styles) names.set(s.name, (names.get(s.name) || 0) + 1)
-    $('#styles').innerHTML = data.styles.map(s => `
-      <a href="#${s.id}" title="${esc(s.name)} · ${s.id}">
-        ${albumIcon(s.cover)}
-        <span class="albumLabel"><span>${esc(s.name)}</span>${names.get(s.name) > 1 ? `<small>${s.id}</small>` : ''}</span>
-      </a>`).join('')
+  try { setExpanded(sessionStorage.getItem(key) !== 'closed') }
+  catch { setExpanded(true) }
+  fold.onclick = () => setExpanded(body.hidden)
+
+  function renderSources() {
+    const refs = style.references
+    const selected = showDisabled ? refs : refs.filter(i => i.active)
+    find('.disabledRefs').hidden = refs.every(i => i.active)
+    find('.disabledRefs span:last-child').textContent = showDisabled ? '隐藏停用' : '查看停用'
+    find('.upload').hidden = !selected.length
+    sources.className = 'grid sources ' + galleryShape(selected)
+    sources.innerHTML = selected.length ? selected.map(card).join('') :
+      `<button class="dropbox" title="PNG、JPG、WebP · 最大 32 MB">${icon('plus')}添加参考图</button>`
   }
-  if (changed || id !== style?.id) {
-    $('#styles [aria-current]')?.removeAttribute('aria-current')
-    $('#styles a[href="#' + id + '"]').setAttribute('aria-current','true')
-    revealAlbum()
-  }
-  if (force || JSON.stringify(style) !== JSON.stringify(current)) {
-    const switched = style?.id !== id
-    style = current
-    if (switched) {
-      for (const button of folds) {
-        try { setExpanded(button, sessionStorage.getItem(foldKey(button)) !== 'closed') }
-        catch { setExpanded(button, true) }
-      }
+
+  const renderHistory = guard(async () => {
+    const request = ++historyRequest
+    if (!records.open) return results.replaceChildren()
+    const current = await api('style/' + id)
+    if (!records.open || request !== historyRequest) return
+    const outputs = current.images.filter(i => i.kind === 'generated').reverse()
+    results.className = 'grid results ' + galleryShape(outputs)
+    results.innerHTML = outputs.map(card).join('')
+  })
+  records.ontoggle = renderHistory
+  body.onclick = guard(async event => {
+    const button = event.target.closest('button')
+    if (!button) return
+    if (button.classList.contains('dropbox')) return choose(id)
+    const data = button.dataset
+    if (data.split) return split(data.split)
+    if (data.view) {
+      const current = await api('style/' + id)
+      view(current, current.images.find(i => i.id === data.view))
     }
-    render()
+  })
+
+  function update(next) {
+    const previous = style
+    style = next
+    if (previous?.name !== style.name) find('.name').textContent = style.name
+    find('.history').hidden = !style.reviewed
+    if (JSON.stringify(previous?.references) !== JSON.stringify(style.references)) renderSources()
+    records.hidden = !style.latest
+    if (records.open && previous?.latest !== style.latest) renderHistory()
   }
+  function reveal() {
+    setExpanded(true)
+    root.scrollIntoView({block:'nearest'})
+    root.focus({preventScroll:true})
+  }
+  $('#collections').append(root)
+  return {root, update, reveal}
 }
 
-async function upload(files) {
-  const id = style.id
+function followLink() {
+  panels.get(location.hash.slice(1))?.reveal()
+}
+async function refresh() {
+  const ticket = ++serial
+  const data = await api('gallery')
+  if (ticket !== serial) return
+  const first = !settings
+  settings = data
+  const ids = new Set(data.styles.map(s => s.id))
+  for (const [id, panel] of panels) {
+    if (ids.has(id)) continue
+    panel.root.remove()
+    panels.delete(id)
+  }
+  for (const style of data.styles) {
+    if (!panels.has(style.id)) panels.set(style.id, createPanel(style.id))
+    panels.get(style.id).update(style)
+  }
+  $('#workspace').hidden = false
+  if (first) followLink()
+}
+
+async function upload(id, files) {
   const list = Array.from(files)
   if (!list.length) return
   let added = 0, duplicates = 0
@@ -234,22 +262,21 @@ async function upload(files) {
     } catch (error) { errors.push(file.name + ' ' + error.message) }
   }
   await refresh()
-  if (added && style?.id === id && $('#refs').hidden) $('[aria-controls="refs"]').click()
+  if (added) panels.get(id)?.reveal()
   const text = '已导入 ' + added + ' 张' + (duplicates ? '，跳过 ' + duplicates + ' 张重复图' : '')
   if (errors.length) popup(text, '<p>' + errors.map(esc).join('<br>') + '</p>')
   else notify(text)
 }
-function choose() {
+function choose(id) {
   const input = document.createElement('input')
   input.type = 'file'
   input.accept = 'image/png,image/jpeg,image/webp'
   input.multiple = true
-  input.onchange = guard(() => upload(input.files))
+  input.onchange = guard(() => upload(id, input.files))
   input.click()
 }
 
-function view(item) {
-  const current = style
+function view(current, item) {
   const generated = item.kind === 'generated'
   const job = current.jobs.find(j => j.result === item.id)
   const history = current.splits.filter(s => s.image === item.id)
@@ -262,7 +289,7 @@ function view(item) {
     <footer>${job?.edit ? '<button id="replace">替换原参考图</button>' : ''}<button id="use">${generated ? '设为参考图' : item.active ? '停用参考图' : '重新启用'}</button>
     <a href="/api/file/${item.id}" download="${item.id}.${item.ext}">${icon('download')}原图</a>
     <button class="primary" id="slice">${icon('split')}拆图</button></footer>`, 'large')
-  $('#slice').onclick = guard(() => split(item))
+  $('#slice').onclick = guard(() => split(item.id))
   if ($('#replace')) $('#replace').onclick = guard(async () => {
     await api('promote/' + item.id, {replace:true})
     modal.close()
@@ -283,41 +310,13 @@ function view(item) {
     notify(label)
   })
 }
-async function split(item) {
-  const panel = await api('fromimage/' + item.id, {})
+async function split(id) {
+  const panel = await api('fromimage/' + id, {})
   location.href = '/panels#' + panel.id
 }
 
-$('#refs').onclick = $('#results').onclick = guard(async event => {
-  const button = event.target.closest('button')
-  if (!button) return
-  const d = button.dataset
-  if (d.view || d.split) {
-    const item = style.images.find(i => i.id === (d.view || d.split))
-    return d.view ? view(item) : split(item)
-  }
-  if (button.classList.contains('dropbox')) choose()
-})
-$('#tools').onclick = event => {
-  if (event.target.closest('button')) $('#tools').hidePopover()
-}
-$('#editStyle').onclick = () => editor(style)
-$('#copyStyle').onclick = guard(() => copy(style.id))
-$('#history').onclick = () => popup('审查记录', style.reviews.map(r =>
-  `<p class="notes">v${r.revision}　${esc(r.comment)}</p>`).join(''))
-$('#upload').onclick = () => choose()
-$('#disabledRefs').onclick = () => {
-  showDisabled = !showDisabled
-  if ($('#refs').hidden) $('[aria-controls="refs"]').click()
-  render()
-}
-$('#review').onclick = () => handoff(`请按 skills/artstation/SKILL.md 审查画风集合 ${style.id}。${libraryHint()}查看实际参考图和生成图，给出具体差异和改进建议，记录审查意见。修改画风或替换参考图前先让我确认。`, 'AI 审查画风')
+setupMenu($('[popovertarget="tools"]'), $('#tools'))
 $('#create').onclick = () => editor()
-$('#first').onsubmit = guard(async event => {
-  event.preventDefault()
-  const result = await api('create', {name:$('#firstName').value})
-  select(result.id)
-})
 $('#storage').onclick = () => {
   if (!settings) return
   const labels = {reference:'长期参考图',generated:'临时生成图',splits:'临时组件与导出包',panels:'UI 原图'}
@@ -325,24 +324,43 @@ $('#storage').onclick = () => {
     '<p>迁移前备份并复制原文件，修改 artstation.local.json 后重启。</p>')
 }
 $('#help').onclick = () => popup('使用指南', `
-  <p>拖入或粘贴参考图。复制画风 ID，发给 Codex 生图。</p>
+  <p>点底部的＋新建集合。把参考图拖入集合，或点选集合后粘贴。复制画风 ID，发给 Codex 生图。</p>
   <p>生成图可点「设为参考图」长期保存。</p>
   <p>打开图片，点「拆图」进入 UI 工作台。</p>`)
 
+function panelAt(event) {
+  if (modal.open) return
+  const root = event.target.closest?.('.panel')
+  if (root) return root
+  if (panels.size === 1) return $('.panel')
+}
+function clearDrop() {
+  $('.panel.dragging')?.classList.remove('dragging')
+}
 window.addEventListener('dragover', event => {
   event.preventDefault()
-  if (style && !modal.open && event.dataTransfer.types.includes('Files')) $('#drop').hidden = false
+  if (!event.dataTransfer.types.includes('Files')) return
+  const target = panelAt(event)
+  if (target !== $('.panel.dragging')) {
+    clearDrop()
+    target?.classList.add('dragging')
+  }
 })
-window.addEventListener('dragleave', event => { if (!event.relatedTarget) $('#drop').hidden = true })
-window.addEventListener('drop', guard(async event => {
+window.addEventListener('dragleave', event => { if (!event.relatedTarget) clearDrop() })
+function importFiles(event, files) {
+  if (modal.open || !files.length) return
   event.preventDefault()
-  $('#drop').hidden = true
-  if (style && !modal.open) await upload(event.dataTransfer.files)
+  const target = panelAt(event)
+  if (!target) return notify(panels.size ? '请先选中要添加图片的集合' : '请先新建画风集合')
+  return upload(target.dataset.style, files)
+}
+window.addEventListener('drop', guard(event => {
+  event.preventDefault()
+  clearDrop()
+  return importFiles(event, event.dataTransfer.files)
 }))
-window.addEventListener('paste', guard(async event => {
-  if (style && !modal.open && event.clipboardData.files.length) await upload(event.clipboardData.files)
-}))
-window.addEventListener('hashchange', () => { modal.close(); guard(() => refresh(true))() })
+window.addEventListener('paste', guard(event => importFiles(event, event.clipboardData.files)))
+window.addEventListener('hashchange', followLink)
 async function poll() {
   try {
     await refresh()

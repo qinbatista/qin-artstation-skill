@@ -51,7 +51,7 @@
       "code_targets": [
         {"id":"route","file":"artstation/server.py","symbol":"Handler.dispatch","anchor":"def dispatch(self):","summary":"Validate local requests and route images by ID."},
         {"id":"main","file":"station.py","symbol":"main","anchor":"def main(args):","summary":"Select storage and run the requested operation."},
-        {"id":"gallery","file":"web/app.js","symbol":"render","anchor":"function render() {","summary":"Display references and results for the active style."}
+        {"id":"gallery","file":"web/app.js","symbol":"createPanel","anchor":"function createPanel(id) {","summary":"Bind one panel's references, settings and on-demand result history to a style ID."}
       ]
     },
     {

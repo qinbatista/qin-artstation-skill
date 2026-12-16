@@ -93,6 +93,36 @@ class StationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.lib.update(other, 1, name=" ")
 
+    def test_gallery_separates_same_named_styles_and_loads_history_on_demand(self):
+        other = self.lib.create("UI 画风", "Glossy")["id"]
+        ref = self.lib.add(self.style, fixture(), "first")
+        second = self.lib.add(other, fixture("blue"), "second")
+        first_job = generation.prepare(self.lib, self.style, "garden")
+        second_job = generation.prepare(self.lib, other, "river")
+        output = self.lib.add(other, fixture("green"), "render", job=second_job)
+        self.lib.update(other, 2, notes="Soft", comment="Softer edges")
+        reopened = Library(self.root)
+        with running(Server(reopened, 0)) as port:
+            http = HTTPConnection("127.0.0.1", port, timeout=3)
+            self.addCleanup(http.close)
+            http.request("GET", "/api/gallery")
+            panels = json.load(http.getresponse())["styles"]
+            self.assertEqual([s["id"] for s in panels], [self.style, other])
+            self.assertEqual([s["latest"] for s in panels], [None, output["id"]])
+            self.assertEqual([s["reviewed"] for s in panels], [False, True])
+            self.assertEqual([s["notes"] for s in panels], ["Matte", "Soft"])
+            for panel, image in zip(panels, [ref, second], strict=True):
+                self.assertEqual([i["id"] for i in panel["references"]], [image["id"]])
+                self.assertNotIn("jobs", panel)
+                self.assertNotIn("images", panel)
+            http.request("GET", "/api/style/" + other)
+            result = json.load(http.getresponse())
+            self.assertEqual([j["prompt"] for j in result["jobs"]], ["river"])
+        self.assertEqual(generation.recipe(reopened, second_job)["snapshot"]["notes"], "Glossy")
+        self.assertEqual(generation.recipe(reopened, first_job)["snapshot"]["notes"], "Matte")
+        new = reopened.add(self.style, fixture("pink"), "new", job=first_job)
+        self.assertEqual([s["latest"] for s in reopened.gallery()], [new["id"], output["id"]])
+
     def test_album_icon_tracks_first_active_reference(self):
         def cover():
             return next(s["cover"] for s in self.lib.listing() if s["id"] == self.style)

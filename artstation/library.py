@@ -61,7 +61,7 @@ def clean(value, limit, required=False):
 
 def album_name(value):
     if not isinstance(value, str) or not value.strip():
-        raise ValueError("请输入图集名称")
+        raise ValueError("请输入画风集合名称")
     return value.strip()
 
 
@@ -148,6 +148,24 @@ class Library:
               (SELECT count(*) FROM images WHERE style=s.id AND kind='reference' AND active=1) AS total
               FROM styles s ORDER BY s.rowid DESC""")
             return [dict(row) for row in rows]
+
+    def gallery(self):
+        """List panels in creation order. Leave job details and results for expansion."""
+        with self.connect() as db:
+            rows = db.execute("""
+                SELECT s.*,
+                  (SELECT id FROM images WHERE style=s.id AND kind='generated'
+                   ORDER BY rowid DESC LIMIT 1) AS latest,
+                  EXISTS(SELECT 1 FROM reviews WHERE style=s.id) AS reviewed
+                FROM styles s ORDER BY s.rowid""")
+            styles = {row["id"]: dict(row, references=[]) for row in rows}
+            for row in db.execute("""
+                SELECT id,style,kind,name,ext,width,height,active
+                FROM images WHERE kind='reference' ORDER BY rowid"""):
+                item = dict(row)
+                item["available"] = self.path(item).is_file()
+                styles[item["style"]]["references"].append(item)
+            return list(styles.values())
 
     def show(self, style, paths=False):
         with self.connect() as db:

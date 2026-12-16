@@ -124,9 +124,10 @@ class Handler(BaseHTTPRequestHandler):
             case "toolkit":
                 with self.server.export_slot:
                     return self.send_bytes(toolkit.bundle(library, key), "application/zip", filename=f"UI-{key}.zip")
-            case "styles":
+            case "styles" | "gallery":
                 paths = {k: str(v) for k, v in library.roots.items()}
-                return self.json(dict(styles=library.listing(), local=bool(library.sd_port), paths=paths, agentLimit=generation.AGENT_LIMIT, cacheOverride=library.cache_override))
+                styles = library.gallery() if action == "gallery" else library.listing()
+                return self.json(dict(styles=styles, local=bool(library.sd_port), paths=paths, agentLimit=generation.AGENT_LIMIT, cacheOverride=library.cache_override))
             case "style":
                 return self.json(library.show(key))
             case "file" | "thumb":
