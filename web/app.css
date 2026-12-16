@@ -131,8 +131,9 @@ h2>span{font-size:13px;color:var(--dim);font-weight:450;font-variant-numeric:tab
 .delete,.delete [data-icon]{color:var(--danger)}
 
 /* Each collection owns its header, references and history. */
-main{width:min(92.8%,1632px);margin:auto;padding-bottom:36px}
-.panelList{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+main{--panel-gap:18px;width:min(92.8%,1632px);margin:auto;padding-bottom:36px}
+#splitter{--panel-gap:8px}
+.panelList{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--panel-gap)}
 .panel{
   overflow:hidden;border:1px solid #85bcf247;border-radius:14px;
   background:#0c1b30d9;box-shadow:0 5px 16px #020b171a;scroll-margin:12px;
@@ -169,7 +170,7 @@ main{width:min(92.8%,1632px);margin:auto;padding-bottom:36px}
 .records:not([open]) [data-icon=chevron]{transform:rotate(-90deg)}
 .records .rail{padding-top:0}
 .addPanel{
-  width:100%;min-height:54px;margin-top:18px;border:1px dashed #97cdff66;border-radius:14px;
+  width:100%;min-height:54px;margin-top:var(--panel-gap);border:1px dashed #97cdff66;border-radius:14px;
   color:#b6dcff;background:#122b44a3;
 }
 .addPanel:enabled:hover{background:#1d4165bf;color:#fff;border-color:var(--accent)}
@@ -359,12 +360,10 @@ footer{justify-content:flex-end;flex-wrap:wrap;margin-top:18px}
   .destinations{gap:2px;padding:3px}
   .destinations a{width:106px;height:40px;font-size:16px;padding:6px 8px}
   h1{font-size:24px}
-  main{width:calc(100% - 24px)}
+  main{--panel-gap:12px;width:calc(100% - 24px)}
   .library h2{font-size:18px}
   .panelHeader .copyId{font-size:14px;gap:7px}
   .panelHeader .copyId::before{font-size:10px}
-  .panelList{gap:12px}
-  .addPanel{margin-top:12px}
   .panelHeader button:is(.fold,.options){min-height:42px}
   .panelHeader .options{width:42px}
   .fold,.records summary{padding-inline:10px}
