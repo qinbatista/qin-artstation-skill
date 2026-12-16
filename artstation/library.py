@@ -18,6 +18,9 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS styles(
     id TEXT PRIMARY KEY, name TEXT NOT NULL, notes TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1
 );
+CREATE TABLE IF NOT EXISTS deleted_styles(
+    style TEXT PRIMARY KEY NOT NULL REFERENCES styles
+);
 CREATE TABLE IF NOT EXISTS images(
     id TEXT PRIMARY KEY, style TEXT NOT NULL REFERENCES styles, kind TEXT NOT NULL,
     name TEXT NOT NULL, ext TEXT NOT NULL, width INTEGER, height INTEGER, sha TEXT NOT NULL,
@@ -94,6 +97,17 @@ def one(db, sql, params):
     return dict(row)
 
 
+def active_style(db, style):
+    return one(db, "SELECT * FROM styles WHERE id=? AND id NOT IN (SELECT style FROM deleted_styles)", (style,))
+
+
+def checked_style(db, style, revision):
+    current = active_style(db, style)
+    if type(revision) is not int or revision != current["revision"]:
+        raise ValueError("画风已更新，请刷新后重新核对")
+    return current
+
+
 def uid():
     return secrets.token_hex(6)
 
@@ -165,7 +179,7 @@ class Library:
               SELECT s.*, (SELECT id FROM images WHERE style=s.id AND kind='reference' AND active=1
               ORDER BY rowid LIMIT 1) AS cover,
               (SELECT count(*) FROM images WHERE style=s.id AND kind='reference' AND active=1) AS total
-              FROM styles s ORDER BY s.rowid DESC""")
+              FROM styles s WHERE s.id NOT IN (SELECT style FROM deleted_styles) ORDER BY s.rowid DESC""")
             return [dict(row) for row in rows]
 
     def describe(self, item, paths=False):
@@ -183,11 +197,13 @@ class Library:
                    ORDER BY rowid DESC LIMIT 1) AS latest,
                   (SELECT count(*) FROM images WHERE style=s.id AND kind='generated' AND active=1) AS resultCount,
                   EXISTS(SELECT 1 FROM reviews WHERE style=s.id) AS reviewed
-                FROM styles s ORDER BY s.rowid""")
+                FROM styles s WHERE s.id NOT IN (SELECT style FROM deleted_styles) ORDER BY s.rowid""")
             styles = {row["id"]: dict(row, references=[]) for row in rows}
-            for row in db.execute("""
-                SELECT id,style,kind,name,ext,width,height,active
-                FROM images WHERE kind='reference' ORDER BY rowid"""):
+            references = """
+                SELECT id,style,kind,name,ext,width,height,active FROM images
+                WHERE kind='reference' AND style NOT IN (SELECT style FROM deleted_styles)
+                ORDER BY rowid"""
+            for row in db.execute(references):
                 item = dict(row)
                 self.describe(item)
                 styles[item["style"]]["references"].append(item)
@@ -196,7 +212,7 @@ class Library:
     def results(self, style):
         """Keep prompts and full input snapshots out of the thumbnail strip."""
         with self.connect() as db:
-            one(db, "SELECT id FROM styles WHERE id=?", (style,))
+            active_style(db, style)
             rows = db.execute("""
                 SELECT i.id,i.kind,i.name,i.width,i.height,i.active,i.style,i.ext,j.id AS job,
                   coalesce(json_extract(j.snapshot,'$.source'),json_extract(j.snapshot,'$.edit')) AS target,
@@ -209,6 +225,19 @@ class Library:
                 self.describe(item)
             return items
 
+    def versions(self, style, digest):
+        """Match the exact edit original, including separate uploads of the same bytes."""
+        with self.connect() as db:
+            rows = db.execute("""
+                SELECT j.id,i.created FROM jobs j JOIN images i ON i.id=j.result
+                JOIN json_each(j.snapshot,'$.references') ref
+                WHERE j.style=? AND j.state='done' AND i.active=1
+                  AND json_extract(ref.value,'$.id')=coalesce(
+                      json_extract(j.snapshot,'$.source'),json_extract(j.snapshot,'$.edit'))
+                  AND json_extract(ref.value,'$.sha')=?
+                ORDER BY i.rowid""", (style, digest))
+            return [dict(row) for row in rows]
+
     def delete_result(self, image_id, job):
         """Remove one generated file. Preserve its job and any panel using its bytes."""
         with ExitStack() as rollback:
@@ -217,6 +246,7 @@ class Library:
                     SELECT i.* FROM images i JOIN jobs j ON j.result=i.id AND j.style=i.style
                     WHERE i.id=? AND i.kind='generated' AND i.active=1 AND j.id=? AND j.state='done'""",
                     (image_id, job))
+                active_style(db, item["style"])
                 data = self.read(item)
                 panels = db.execute("SELECT id,ext,sha,state FROM ui_panels WHERE image=?", (image_id,))
                 for panel in panels:
@@ -249,7 +279,7 @@ class Library:
 
     def show(self, style, paths=False):
         with self.connect() as db:
-            result = one(db, "SELECT * FROM styles WHERE id=?", (style,))
+            result = active_style(db, style)
             images = [dict(row) for row in db.execute("SELECT * FROM images WHERE style=? ORDER BY rowid", (style,))]
             for item in images:
                 self.describe(item, paths)
@@ -261,9 +291,7 @@ class Library:
 
     def update(self, style, revision, *, name=None, notes=None, comment="", enable=(), disable=()):
         with self.connect(True) as db:
-            current = one(db, "SELECT * FROM styles WHERE id=?", (style,))
-            if revision != current["revision"]:
-                raise ValueError("画风已更新，请刷新后重新核对")
+            current = checked_style(db, style, revision)
             if set(enable).intersection(disable):
                 raise ValueError("同一张图只能选择一种状态")
             for active, ids in ((1, enable), (0, disable)):
@@ -279,6 +307,13 @@ class Library:
                 db.execute("INSERT INTO reviews VALUES(?,?,?,?)", (style, revision, comment.strip(), int(time.time())))
         return {"id": style, "revision": revision + 1}
 
+    def delete(self, style, revision):
+        """Retire the collection without breaking existing jobs or UI panel sources."""
+        with self.connect(True) as db:
+            checked_style(db, style, revision)
+            db.execute("INSERT INTO deleted_styles(style) VALUES(?)", (style,))
+        return {"id": style}
+
     decode_reference = staticmethod(original)
 
     def add(self, style, data, filename, *, job=None, replace=None, steps=()):
@@ -289,14 +324,6 @@ class Library:
         target = None
         try:
             with self.connect(True) as db:
-                current = one(db, "SELECT revision FROM styles WHERE id=?", (style,))
-                if replace:
-                    if current["revision"] != replace["revision"]:
-                        raise ValueError("画风已变化，请手动选择参考图")
-                    before = one(db, "SELECT sha FROM images WHERE id=? AND style=? AND kind='reference' AND active=1", (replace["edit"], style))
-                    if before["sha"] == item["sha"]:
-                        raise ValueError("修订图与原图相同")
-                    db.execute("UPDATE images SET active=0 WHERE id=?", (replace["edit"],))
                 if job:
                     record = one(db, "SELECT * FROM jobs WHERE id=? AND style=?", (job, style))
                     if record["state"] == "done":
@@ -304,6 +331,14 @@ class Library:
                     if record["state"] not in ("pending", "running", "failed"):
                         raise ValueError("任务已经关闭")
                 else:
+                    current = active_style(db, style)
+                    if replace:
+                        if current["revision"] != replace["revision"]:
+                            raise ValueError("画风已变化，请手动选择参考图")
+                        before = one(db, "SELECT sha FROM images WHERE id=? AND style=? AND kind='reference' AND active=1", (replace["edit"], style))
+                        if before["sha"] == item["sha"]:
+                            raise ValueError("修订图与原图相同")
+                        db.execute("UPDATE images SET active=0 WHERE id=?", (replace["edit"],))
                     old = db.execute("SELECT * FROM images WHERE style=? AND kind='reference' AND sha=?", (style, item["sha"])).fetchone()
                     if old:
                         item = dict(old)

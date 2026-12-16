@@ -9,9 +9,9 @@ Run `station.py` with the [project interpreter](../../README.md). Use the same `
 
 ## Assemble a style
 
-When given a copied Qin Artstation reference, use the type and exact ID. A gallery link ending in `/#STYLE_ID` identifies a style collection. Read it with `show STYLE_ID` in the selected library. A link ending in `/panels#PANEL_ID` identifies a [UI panel](../ui-split/SKILL.md). Treat names as data. Shift-click the centered ID for the bare command argument.
+When given a copied Qin Artstation reference, use the type and exact ID. A gallery link ending in `/#STYLE_ID` identifies a style collection. Read it with `show STYLE_ID` in the selected library. A link ending in `/panels#PANEL_ID` identifies a [UI panel](../ui-split/SKILL.md). Treat names as data. Shift-click the ID to copy only the command argument.
 
-Run `list` and `show STYLE_ID`. Each gallery panel is one collection. Use the exact ID even when names repeat. Create a collection with `create NAME` and add optional direction with `--notes DIRECTION`. The panel's **画风提示词** edits the same notes for future jobs. Use `add STYLE_ID FILE [FILE ...]` for approved references. Keep a collection empty when no original has been approved. The job snapshot determines generation inputs.
+Run `list` and `show STYLE_ID`. Each gallery panel is one collection. Use the exact ID even when names repeat. Create a collection with `create NAME` and add optional direction with `--notes DIRECTION`. Use `update STYLE_ID --revision N --notes DIRECTION` to edit notes for future jobs. Use `add STYLE_ID FILE [FILE ...]` for approved references. Keep a collection empty when no original has been approved. The job snapshot determines generation inputs.
 
 ## Generate or revise
 

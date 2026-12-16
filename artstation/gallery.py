@@ -11,7 +11,14 @@ def query(library, action, key=None):
     if action == "results":
         return library.results(key)
     if action == "job":
-        return generation.history(library, key)
+        record = generation.history(library, key)
+        snapshot = record["snapshot"]
+        target = snapshot.get("source") or snapshot.get("edit")
+        if target and record.get("output", {}).get("active"):
+            digest = next((ref["sha"] for ref in snapshot["references"] if ref["id"] == target), None)
+            if digest:
+                record["versions"] = library.versions(record["style"], digest)
+        return record
     raise LookupError("地址无效")
 
 
@@ -22,6 +29,8 @@ def change(library, action, key, body):
         return library.create(body["name"], body.get("notes", ""))
     if action == "update":
         return library.update(key, **body)
+    if action == "delete":
+        return library.delete(key, body["revision"])
     if action == "promote":
         return library.promote(key, replace=body.get("replace") is True)
     if action == "deleteresult":

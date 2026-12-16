@@ -15,21 +15,18 @@ const markup = `<div class="library">
 <template id="collection">
   <article class="panel">
     <div class="panelHeader">
-      <h2><button class="fold" aria-expanded="true"><span data-icon="chevron"></span><span class="name"></span></button></h2>
-      <button class="identity copyStyle"></button>
+      <h2><button class="fold" aria-expanded="true"><span class="name"></span></button></h2>
+      <button class="copyStyle"></button>
       <button class="options plain square" aria-label="集合操作" title="集合操作"><span data-icon="more"></span></button>
       <div class="menu" popover>
         <button class="rename"><span data-icon="edit"></span>重命名</button>
-        <button class="prompt"><span data-icon="text"></span>画风提示词</button>
-        <button class="review"><span data-icon="review"></span>AI 审查</button>
-        <button class="history"><span data-icon="history"></span>审查记录</button>
-        <button class="disabledRefs"><span data-icon="eye"></span><span>查看停用</span></button>
+        <button class="delete"><span data-icon="trash"></span>删除</button>
       </div>
     </div>
     <div class="body">
       <div class="referenceRow" role="group" aria-label="参考图">
         <div class="strip"><div class="sources"></div></div>
-        <button class="dropbox" aria-label="添加参考图"><span data-icon="plus"></span><span>添加参考图</span></button>
+        <button class="dropbox" aria-label="添加参考图"><span data-icon="plus"></span></button>
       </div>
       <details class="records" hidden>
         <summary><span data-icon="chevron"></span>生成记录</summary>
@@ -86,16 +83,11 @@ export function mountGallery(host, adapter) {
       <footer><button id="copy" class="primary">${icon('copy')}复制指令</button></footer>`)
     $('#copy').onclick = guard(() => copy(text))
   }
-  function libraryHint() {
-    return settings.cacheOverride ? `本次使用独立资料库，所有 station.py 命令请在子命令前加 --cache，路径为 ${JSON.stringify(settings.cacheOverride)}。` : ''
-  }
-  function editor(current, prompt=false) {
-    const title = prompt ? '画风提示词' : current ? '重命名' : '新建画风集合'
-    const field = prompt
-      ? `<textarea autofocus name="notes" aria-label="画风提示词" rows="6" maxlength="2000" placeholder="每次用这个画风 ID 生图时沿用">${esc(current.notes)}</textarea>`
-      : `<input required autofocus name="name" aria-label="集合名称" placeholder="集合名称" autocomplete="off" value="${esc(current?.name || '')}">`
-    popup(title, `<form id="editor">${field}<footer><button class="primary">${current ? '保存' : '创建'}</button></footer></form>`)
-    if (current && !prompt) $('#editor input').select()
+  function editor(current) {
+    popup(current ? '重命名' : '新建画风集合', `<form id="editor">
+      <input required autofocus name="name" aria-label="集合名称" placeholder="集合名称" autocomplete="off" value="${esc(current?.name || '')}">
+      <footer><button class="primary">${current ? '保存' : '创建'}</button></footer></form>`)
+    if (current) $('#editor input').select()
     $('#editor').onsubmit = guard(async event => {
       event.preventDefault()
       const body = Object.fromEntries(new FormData(event.target))
@@ -104,6 +96,19 @@ export function mountGallery(host, adapter) {
       modal.close()
       await refresh()
       if (!current) panels.get(result.id)?.reveal()
+    })
+  }
+
+  function confirmDelete({id, name, revision}) {
+    popup('删除集合', `<p>确定删除「${esc(name)}」（${esc(id)}）吗？</p>
+      <p>集合将从画风库移除。原图、生成记录和已有拆图会保留。</p>
+      <footer><button id="cancel" autofocus>取消</button><button id="deleteStyle" class="delete">删除</button></footer>`)
+    $('#cancel').onclick = () => modal.close()
+    $('#deleteStyle').onclick = guard(async () => {
+      await api('delete/' + id, {revision})
+      modal.close()
+      await refresh()
+      notify('已删除集合')
     })
   }
 
@@ -116,11 +121,11 @@ export function mountGallery(host, adapter) {
       const rect = button.getBoundingClientRect()
       const media = button.closest('.media')?.getBoundingClientRect()
       const width = parseFloat(getComputedStyle(menu).width)
-      const gap = 8
+      const gap = 8, height = media ? 164 : 120
       const fitsRight = media && innerWidth - media.right >= width + gap * 2
       if (media && (fitsRight || media.left >= width + gap * 2)) {
         const left = fitsRight ? media.right + gap : media.left - gap - width
-        const top = Math.max(gap, Math.min(media.top, innerHeight - 248))
+        const top = Math.max(gap, Math.min(media.top, innerHeight - height))
         menu.style.right = innerWidth - left - width + 'px'
         menu.style.top = top + 'px'
         menu.style.bottom = 'auto'
@@ -128,7 +133,7 @@ export function mountGallery(host, adapter) {
         return
       }
       const below = innerHeight - rect.bottom
-      const up = below < 248 && rect.top > below
+      const up = below < height && rect.top > below
       menu.style.right = Math.max(gap, innerWidth - Math.max(width + gap, rect.right)) + 'px'
       menu.style.top = up ? 'auto' : rect.bottom + 4 + 'px'
       menu.style.bottom = up ? innerHeight - rect.top + 4 + 'px' : 'auto'
@@ -149,7 +154,6 @@ export function mountGallery(host, adapter) {
     return adapter.inputPreview?.(job, id) || '/api/input/' + job + '?image=' + id
   }
   function inputLabel(target, count) {
-    if (!count) return '文字需求'
     return target ? '原图' : count > 1 ? '参考图 × ' + count : '参考图'
   }
   function inputGrid(job, target, inputs) {
@@ -159,13 +163,6 @@ export function mountGallery(host, adapter) {
       `<img alt="${target ? '用户原图' : '参考图 ' + (i + 1)}" src="${esc(inputPreview(job, id))}">`).join('')}${extra}</span>`
   }
   async function loadSubmission(thumb, item) {
-    if (!item.inputs.length) {
-      const record = await api('job/' + item.job)
-      const text = document.createElement('span')
-      text.className = 'inputText'
-      text.textContent = record.snapshot.prompts?.request || record.prompt
-      return text
-    }
     const template = document.createElement('template')
     template.innerHTML = inputGrid(item.job, item.target, item.inputs)
     const grid = template.content.firstElementChild
@@ -182,7 +179,8 @@ export function mountGallery(host, adapter) {
   function setupComparison(card, item) {
     const thumb = card.querySelector('.thumb')
     const output = thumb.querySelector('img')
-    const label = card.querySelector('.toggleSubmission span')
+    const toggle = card.querySelector('.toggleSubmission')
+    const label = toggle.querySelector('span')
     const error = card.querySelector('.inputError')
     let pinned = null, hovering = false, preview, loading = false
     function update() {
@@ -192,7 +190,6 @@ export function mountGallery(host, adapter) {
         loadSubmission(thumb, item).catch(() => null).then(content => {
           loading = false
           preview = content
-          if (preview && !preview.parentNode) thumb.append(preview)
           update()
         })
       }
@@ -212,7 +209,11 @@ export function mountGallery(host, adapter) {
       if (pinned === false) pinned = null
       update()
     }
-    card.querySelector('.toggleSubmission').onclick = event => {
+    // Mouse users already compare on hover. Keep manual comparison for touch and keyboard.
+    card.querySelector('.resultOptions').addEventListener('click', event => {
+      toggle.hidden = event.pointerType === 'mouse' && !pinned
+    })
+    toggle.onclick = event => {
       pinned = !pinned || preview === null
       if (!pinned) {
         // Keep the output visible if closing the popover uncovers the thumbnail under the pointer.
@@ -229,17 +230,13 @@ export function mountGallery(host, adapter) {
     const record = item.job
       ? `<button data-record="${item.job}">${icon('history')}步骤与提示词</button>`
       : `<button data-view="${item.id}">${icon('eye')}查看详情</button>`
-    const toggle = item.inputs ? `<button class="toggleSubmission">${icon('swap')}<span></span></button>` : ''
+    const toggle = item.inputs?.length ? `<button class="toggleSubmission">${icon('swap')}<span></span></button>` : ''
     const remove = settings.deleteResult && item.job
       ? `<button class="deleteResult" data-delete-result="${item.job}">${icon('trash')}删除文件</button>` : ''
-    const file = esc(item.url || '/api/file/' + item.id)
     return `<button class="resultOptions square" aria-label="生成图操作 ${esc(item.name)}">${icon('more')}</button>
       <div id="result-actions-${item.id}" class="menu resultMenu" popover>
         ${record}
-        ${item.available ? `${toggle}
-          <button data-split="${item.id}">${icon('split')}拆图</button>
-          <a href="${file}" download="${item.id}.${esc(item.ext)}">${icon('download')}下载生成图</a>
-          ${remove}` : ''}
+        ${item.available ? toggle + remove : ''}
       </div>`
   }
   function card(item) {
@@ -252,7 +249,7 @@ export function mountGallery(host, adapter) {
     const actions = generated ? resultActions(item) : item.available
       ? `<button data-split="${item.id}" class="square" title="拆图" aria-label="拆图 ${esc(item.name)}">${icon('split')}</button>` : ''
     return `<div class="card"><div class="media">${thumb}
-      ${item.inputs ? '<small class="badge inputError" hidden>素材缺失</small>' : ''}${actions}</div></div>`
+      ${item.inputs?.length ? '<small class="badge inputError" hidden>素材缺失</small>' : ''}${actions}</div></div>`
   }
   function syncArrows(row) {
     const end = row.scrollWidth - row.clientWidth
@@ -292,7 +289,7 @@ export function mountGallery(host, adapter) {
     images.forEach((item, index) => {
       const card = row.children[index]
       if (item.kind === 'generated') setupMenu(card.querySelector('.resultOptions'), card.querySelector('.resultMenu'))
-      if (item.available && item.inputs) setupComparison(card, item)
+      if (item.available && item.inputs?.length) setupComparison(card, item)
     })
     for (const img of row.querySelectorAll('img')) {
       img.onerror = () => {
@@ -314,37 +311,33 @@ export function mountGallery(host, adapter) {
     const root = $('#collection').content.firstElementChild.cloneNode(true)
     const find = selector => root.querySelector(selector)
     const fold = find('.fold')
+    const name = find('.name')
     const body = find('.body')
     const menu = find('.menu')
     const sources = find('.sources')
     const records = find('.records')
     const results = find('.results')
     const key = 'artstation.fold.' + id + '.refs'
-    let style, showDisabled = false, historyRequest = 0
+    let style, historyRequest = 0
 
     root.dataset.style = id
     root.tabIndex = -1
-    find('.name').id = 'name-' + id
-    root.setAttribute('aria-labelledby', 'name-' + id)
+    name.id = 'name-' + id
+    name.onpointerenter = () => { name.title = name.scrollWidth > name.clientWidth ? name.textContent : '' }
+    root.setAttribute('aria-labelledby', name.id)
     body.id = 'body-' + id
     fold.setAttribute('aria-controls', body.id)
     menu.id = 'actions-' + id
     setupMenu(find('.options'), menu)
     setupStrip(sources)
     setupStrip(results)
-    find('.dropbox').title = '添加参考图，可多选或拖入文件 · ' + (adapter.formats || 'PNG、JPG、WebP · 最大 32 MB')
+    const copyStyle = find('.copyStyle')
+    copyStyle.textContent = id
+    const add = find('.dropbox')
+    add.title = adapter.formats || 'PNG、JPG、WebP · 最大 32 MB'
+    add.onclick = () => choose(id)
     find('.rename').onclick = () => editor(style)
-    find('.prompt').onclick = () => editor(style, true)
-    find('.review').onclick = () => handoff(adapter.review?.(id) || `请按 skills/artstation/SKILL.md 审查画风集合 ${id}。${libraryHint()}查看实际参考图和生成图，给出具体差异和改进建议，记录审查意见。修改画风或替换参考图前先让我确认。`, 'AI 审查画风')
-    find('.history').onclick = guard(async () => {
-      const current = await api('style/' + id)
-      popup('审查记录', current.reviews.map(r => `<p class="notes">v${r.revision}　${esc(r.comment)}</p>`).join(''))
-    })
-    find('.disabledRefs').onclick = () => {
-      showDisabled = !showDisabled
-      setExpanded(true)
-      renderSources()
-    }
+    find('.delete').onclick = () => confirmDelete(style)
 
     function setExpanded(expanded) {
       fold.setAttribute('aria-expanded', expanded)
@@ -358,10 +351,7 @@ export function mountGallery(host, adapter) {
     fold.onclick = () => setExpanded(body.hidden)
 
     function renderSources() {
-      const refs = style.references
-      const selected = showDisabled ? refs : refs.filter(i => i.active)
-      find('.disabledRefs').hidden = refs.every(i => i.active)
-      find('.disabledRefs span:last-child').textContent = showDisabled ? '隐藏停用' : '查看停用'
+      const selected = style.references.filter(i => i.active)
       sources.parentElement.hidden = !selected.length
       renderStrip(sources, selected)
     }
@@ -376,14 +366,30 @@ export function mountGallery(host, adapter) {
       renderStrip(results, outputs)
     })
     records.ontoggle = renderHistory
+    const summary = records.querySelector('summary')
+    let peeking = false
+    summary.onpointerenter = event => {
+      if (event.pointerType !== 'mouse' || records.open) return
+      peeking = true
+      records.open = true
+    }
+    records.onpointerleave = () => {
+      if (peeking) records.open = false
+      peeking = false
+    }
+    // Keep a hovered strip open when the user clicks it or enters it by keyboard.
+    records.addEventListener('click', event => {
+      if (peeking && summary.contains(event.target)) event.preventDefault()
+      peeking = false
+    }, true)
+    results.onfocusin = () => { peeking = false }
     sources.oncontextmenu = event => {
       const thumb = event.target.closest('[data-view]')
       if (thumb) { event.preventDefault(); thumb.click() }
     }
-    body.onclick = guard(async event => {
+    sources.onclick = results.onclick = guard(async event => {
       const button = event.target.closest('button')
       if (!button) return
-      if (button.classList.contains('dropbox')) return choose(id)
       const data = button.dataset
       if (data.split) return split(data.split, id, handoff)
       if (data.record) return showRecord(await api('job/' + data.record))
@@ -402,11 +408,9 @@ export function mountGallery(host, adapter) {
       const previous = style
       style = next
       if (previous?.name !== style.name) {
-        find('.name').textContent = style.name
-        fold.title = style.name
-        bindIdentity(find('.copyStyle'), {type:'style', name:style.name, id, url:adapter.styleLink?.(id), notify})
+        name.textContent = style.name
+        bindIdentity(copyStyle, {type:'style', name:style.name, id, url:adapter.styleLink?.(id), notify})
       }
-      find('.history').hidden = !style.reviewed
       if (JSON.stringify(previous?.references) !== JSON.stringify(style.references)) renderSources()
       records.hidden = !style.latest
       if (records.hidden) records.open = false
@@ -506,7 +510,7 @@ export function mountGallery(host, adapter) {
   }
 
   function showRecord(record) {
-    const {snapshot, output, steps, engine} = record
+    const {snapshot, output, steps, engine, versions = []} = record
     const target = snapshot.source || snapshot.edit
     const sources = snapshot.references.map(ref => ref.id)
     const submitted = sources.length ? `<figure>
@@ -537,7 +541,10 @@ export function mountGallery(host, adapter) {
         <time>${when(step.created)}</time>${step.detail ? `<p>${esc(step.detail)}</p>` : ''}
         ${expose ? `<details><summary>步骤提示词</summary><p>${esc(step.prompt)}</p></details>` : ''}</li>`
     }).join('')
-    popup('生成记录', `<div class="recordGrid">
+    const picker = versions.length > 1 ? `<select id="versions" aria-label="同一原图的生成记录">
+      ${versions.map((version, index) => `<option value="${esc(version.id)}" ${version.id === record.id ? 'selected' : ''}>第 ${index + 1} 次 · ${when(version.created)}</option>`).join('')}
+    </select>` : ''
+    popup('生成记录', `${picker}<div class="recordGrid">
       <section class="provenance">
         <div class="comparisonPair">
           ${submitted}
@@ -559,6 +566,19 @@ export function mountGallery(host, adapter) {
         <p class="finalPrompt" tabindex="0">${esc(final)}</p>
         ${fields.map(([label, value]) => `<details><summary>${label}</summary><p>${esc(value)}</p></details>`).join('')}
       </section></div>`, 'recordDialog')
+    const select = $('#versions')
+    if (select) select.onchange = guard(async () => {
+      const id = select.value
+      try {
+        const next = await api('job/' + id)
+        if (!modal.open || !select.isConnected || select.value !== id) return
+        showRecord(next)
+        $('#versions')?.focus()
+      } catch (error) {
+        if (select.value === id) select.value = record.id
+        throw error
+      }
+    })
     $('#copyPrompt').onclick = guard(() => copy(final))
     $('#copyRecord').onclick = guard(() => copy(JSON.stringify(record, null, 2)))
     for (const image of modal.querySelectorAll('.provenance img')) {
@@ -583,8 +603,7 @@ export function mountGallery(host, adapter) {
     popup(generated ? '生成图' : example ? '示例图' : '参考图', `
       <div class="viewer"><img src="${url}" alt="${esc(item.name)}"></div>
       <div class="line fileinfo"><strong>${esc(item.name)}</strong><small>${item.width} × ${item.height} · ${item.ext.toUpperCase()}</small></div>
-      ${current.output ? `<button id="recordInfo">${icon('history')}步骤与提示词 · ${engines[job.engine]}</button>`
-        : job ? `<details><summary>提示词 · ${engines[job.engine]}</summary><p>${esc(job.prompt)}</p></details>` : ''}
+      ${!current.output && job ? `<details><summary>提示词 · ${engines[job.engine]}</summary><p>${esc(job.prompt)}</p></details>` : ''}
       ${history.length ? '<details><summary>拆图记录 · ' + history.length + '</summary>' + history.map(s =>
         `<a href="/api/zip/${s.id}" download>${icon('download')}${s.total} 块 · ${new Date(s.created*1000).toLocaleString()}</a>`).join('') + '</details>' : ''}
       <footer>${(job?.canReplace ?? job?.edit) ? '<button id="replace">替换原参考图</button>' : ''}<button id="use">${generated ? '设为参考图' : item.active ? '停用参考图' : '重新启用'}</button>
@@ -597,12 +616,11 @@ export function mountGallery(host, adapter) {
       $('.fileinfo small').textContent = image.naturalWidth + ' × ' + image.naturalHeight + ' · ' + item.ext.toUpperCase()
     }
     $('#slice').onclick = guard(() => split(item.id, current.style || current.id, handoff))
-    if (current.output) $('#recordInfo').onclick = () => showRecord(job)
     if ($('#replace')) $('#replace').onclick = guard(async () => {
       await api('promote/' + item.id, {replace:true})
       modal.close()
       await refresh()
-      notify('已替换，旧图可在停用列表中恢复')
+      notify('已替换，原图仍保留')
     })
     $('#use').onclick = guard(async () => {
       let label
@@ -635,9 +653,9 @@ export function mountGallery(host, adapter) {
       '<p>迁移前备份并复制原文件，修改 artstation.local.json 后重启。</p>')
   }
   $('#help').onclick = () => popup('使用指南', `
-    <p>点页面底部的「＋」新建集合。点集合内的「＋」添加参考图，也可以把文件拖进集合，或选中集合后粘贴。</p>
-    <p>点标题栏中间的 ID，复制带名称和编号的链接发给 Codex。按住 Shift 点击只复制 ID。</p>
-    <p>在「生成记录」里悬停看原图，点右上角「⋯」查看步骤与提示词、拆图、下载或删除文件。打开生成图可点「设为参考图」长期保存。</p>
+    <p>点底部的＋新建集合。点集合内的＋选图，也可以拖入或粘贴。</p>
+    <p>点标题栏右侧的 ID，复制集合名称、编号和链接发给 Codex。按住 Shift 点击只复制 ID。</p>
+    <p>鼠标移到「生成记录」上展开，点击可保持展开。移到生成图上查看原图，点「⋯」查看步骤与提示词或删除文件。</p>
     <p>打开图片，点「拆图」处理 UI 素材。</p>`)
 
   function panelAt(event) {

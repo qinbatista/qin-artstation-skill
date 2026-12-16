@@ -13,8 +13,10 @@
       "sources": ["artstation/library.py", "artstation/gallery.py", "artstation/__init__.py"],
       "code_targets": [
         {"id":"add","file":"artstation/library.py","symbol":"Library.add","anchor":"def add(self, style, data, filename, *, job=None, replace=None, steps=()):","summary":"Verify bytes and commit the result with its steps once."},
+        {"id":"versions","file":"artstation/library.py","symbol":"Library.versions","anchor":"def versions(self, style, digest):","summary":"Find completed versions by collection and exact edit input."},
         {"id":"delete-result","file":"artstation/library.py","symbol":"Library.delete_result","anchor":"def delete_result(self, image_id, job):","summary":"Delete one verified output while retaining the job and detaching linked panel originals."},
-        {"id":"update","file":"artstation/library.py","symbol":"Library.update","anchor":"def update(self, style, revision, *, name=None, notes=None, comment=\"\", enable=(), disable=()):","summary":"Apply review changes against the displayed revision."}
+        {"id":"update","file":"artstation/library.py","symbol":"Library.update","anchor":"def update(self, style, revision, *, name=None, notes=None, comment=\"\", enable=(), disable=()):","summary":"Apply review changes against the displayed revision."},
+        {"id":"delete","file":"artstation/library.py","symbol":"Library.delete","anchor":"def delete(self, style, revision):","summary":"Remove a collection at its displayed revision and preserve existing job snapshots and UI sources."}
       ]
     },
     {
@@ -63,9 +65,9 @@
         {"id":"identity","file":"web/common.js","symbol":"bindIdentity","anchor":"function bindIdentity(button, {type, name, id, url, notify}) {","summary":"Copy a named collection or panel link with its exact ID. Shift-click copies the ID alone."},
         {"id":"gallery","file":"web/gallery.js","symbol":"createPanel","anchor":"function createPanel(id) {","summary":"Bind one panel's references, settings and on-demand result history to a style ID."},
         {"id":"references","file":"web/gallery.js","symbol":"renderSources","anchor":"function renderSources() {","summary":"Render the reference row beside a persistent add button. The file picker, drop and paste use the same collection upload path."},
-        {"id":"comparison","file":"web/gallery.js","symbol":"setupComparison","anchor":"function setupComparison(card, item) {","summary":"Switch a result between its generated image and original, ordered references or request."},
-        {"id":"result-actions","file":"web/gallery.js","symbol":"resultActions","anchor":"function resultActions(item) {","summary":"Offer comparison, record, split, download and confirmed file deletion in a thumbnail popover."},
-        {"id":"record","file":"web/gallery.js","symbol":"showRecord","anchor":"function showRecord(record) {","summary":"Inspect and copy per-image production steps and exact prompts."}
+        {"id":"comparison","file":"web/gallery.js","symbol":"setupComparison","anchor":"function setupComparison(card, item) {","summary":"Switch a result between its generated image and original or ordered references."},
+        {"id":"result-actions","file":"web/gallery.js","symbol":"resultActions","anchor":"function resultActions(item) {","summary":"Offer steps, prompts and confirmed deletion in the thumbnail menu, plus manual comparison for touch and keyboard."},
+        {"id":"record","file":"web/gallery.js","symbol":"showRecord","anchor":"function showRecord(record) {","summary":"Switch between edits of the same input, inspect the steps and copy the prompts."}
       ]
     },
     {

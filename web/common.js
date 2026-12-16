@@ -47,9 +47,6 @@ export function bindIdentity(button, {type, name, id, url, notify}) {
   const label = `Qin Artstation · ${subject} · ID ${id}`
   const text = url ? label + '\n' + url : label
   const link = url && `<a href="${esc(url)}">${esc(label)}</a>`
-  button.innerHTML = `<span class="idKind">${style ? '画风' : '拆图'}<span> ID</span></span>
-    <span class="idSymbol">${icon(style ? 'spark' : 'split')}</span>
-    <span class="idValue">${esc(id)}</span>${icon('copy')}`
   button.setAttribute('aria-label', `复制${style ? '' : ' '}${subject}的 ID ${id}${url ? ' 和链接' : ''}`)
   button.title = (url ? '复制名称、ID 和链接' : '复制名称和 ID') + ' · Shift + 点击只复制 ID'
   button.onclick = async event => {

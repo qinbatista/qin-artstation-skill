@@ -10,7 +10,7 @@ import time
 
 from PIL import Image, ImageOps
 
-from .library import MAX_BYTES, clean, log_step, one, original, uid
+from .library import MAX_BYTES, active_style, clean, log_step, one, original, uid
 
 
 AGENT_LIMIT = 5
@@ -72,7 +72,7 @@ def job_source(library, style, job, source):
         return
     name, data = source
     with library.connect() as db:
-        one(db, "SELECT id FROM styles WHERE id=?", (style,))
+        active_style(db, style)
     image, ext = original(data)
     item = dict(id=job, style=style, kind="source", name=clean(name, 255, True), ext=ext, width=image.width, height=image.height, sha=sha256(data).hexdigest())
     path = library.path(item)
@@ -97,7 +97,7 @@ def prepare(library, style, prompt, engine="agent", edit=None, selected=None, *,
     prompt = clean(prompt, 3000, True)
     job = uid()
     with job_source(library, style, job, source) as item, library.connect(True) as db:
-        snapshot = one(db, "SELECT * FROM styles WHERE id=?", (style,))
+        snapshot = active_style(db, style)
         refs = db.execute("""SELECT id,sha FROM images WHERE style=? AND kind='reference' AND active=1 ORDER BY rowid""", (style,))
         snapshot["references"] = [dict(row) for row in refs]
         if edit is not None:

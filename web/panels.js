@@ -38,7 +38,11 @@ function createScreen(summary) {
   root.setAttribute('aria-labelledby', 'screen-' + id)
   body.id = 'screenBody-' + id
   fold.setAttribute('aria-controls', body.id)
-  bindIdentity(find('.screenId'), {type:'panel', name, id, url:new URL('/panels#' + id, location.origin).href, notify})
+  const screenId = find('.screenId')
+  screenId.innerHTML = `<span class="idKind">拆图<span> ID</span></span>
+    <span class="idSymbol">${icon('split')}</span>
+    <span class="idValue">${esc(id)}</span>${icon('copy')}`
+  bindIdentity(screenId, {type:'panel', name, id, url:new URL('/panels#' + id, location.origin).href, notify})
   sheet.style.width = width + 'px'
   sheet.style.height = height + 'px'
   find('.source').onerror = () => {

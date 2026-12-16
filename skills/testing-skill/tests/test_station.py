@@ -140,6 +140,46 @@ class StationTests(unittest.TestCase):
         new = reopened.add(self.style, fixture("pink"), "new", job=first_job)
         self.assertEqual([s["latest"] for s in reopened.gallery()], [new["id"], output["id"]])
 
+    def test_delete_collection_checks_revision_and_keeps_bound_sources(self):
+        target = self.lib.create("UI 画风")["id"]
+        last = self.lib.create("UI 画风")["id"]
+        ref = self.lib.add(target, fixture(), "reference.png")
+        job = generation.prepare(self.lib, target, "garden")
+        with running(Server(self.lib, 0)) as port:
+            http = HTTPConnection("127.0.0.1", port, timeout=3)
+            self.addCleanup(http.close)
+
+            def post(action, body):
+                http.request("POST", "/api/" + action, json.dumps(body), {"X-Studio": "1"})
+                response = http.getresponse()
+                return response.status, json.load(response)
+
+            status, panel = post("fromimage/" + ref["id"], {})
+            self.assertEqual(status, 200)
+            self.assertEqual(post("delete/" + last, {"revision": True})[0], 400)
+            for stale in (1, None):
+                self.assertEqual(post("delete/" + target, {"revision": stale})[0], 400)
+            self.assertEqual(len(self.lib.gallery()), 3)
+            self.assertEqual(post("delete/" + target, {"revision": 2}), (200, {"id": target}))
+            self.assertEqual(post("delete/" + target, {"revision": 2})[0], 400)
+            http.request("GET", "/api/source/" + panel["id"])
+            self.assertEqual(http.getresponse().read(), fixture())
+
+        reopened = Library(self.root)
+        self.assertEqual([s["id"] for s in reopened.gallery()], [self.style, last])
+        self.assertEqual([s["id"] for s in reopened.listing()], [last, self.style])
+        with self.assertRaises(LookupError):
+            reopened.show(target)
+        with self.assertRaises(LookupError):
+            reopened.update(target, 2, name="stale")
+        with self.assertRaises(LookupError):
+            reopened.add(target, fixture("green"), "new.png")
+        with self.assertRaises(LookupError):
+            generation.prepare(reopened, target, "new")
+        output = reopened.add(target, fixture("blue"), "result.png", job=job)
+        self.assertEqual(generation.recipe(reopened, job)["result"], output["id"])
+        self.assertEqual([s["id"] for s in reopened.gallery()], [self.style, last])
+
     def test_album_icon_tracks_first_active_reference(self):
         def cover():
             return next(s["cover"] for s in self.lib.listing() if s["id"] == self.style)
@@ -373,6 +413,30 @@ class StationTests(unittest.TestCase):
             self.assertEqual(record["steps"][-2]["prompt"], sent)
             self.assertNotEqual(record["snapshot"]["prompts"]["final"], sent)
             self.assertFalse(record["output"]["available"])
+
+    def test_job_versions_match_exact_edit_input_in_one_collection(self):
+        ref = self.lib.add(self.style, fixture(), "ref.png")
+        first = generation.prepare(self.lib, self.style, "first", edit=ref["id"])
+        generation.step(self.lib, first, "attempt", "review", "intermediate")
+        output = generation.finish(self.lib, first, fixture("pink"), "first.png", sent_prompt="final")
+        source = ("copy.png", fixture())
+        second = generation.prepare(self.lib, self.style, "second", source=source)
+        generation.finish(self.lib, second, fixture("blue"), "second.png")
+        other = self.lib.create("UI 画风")["id"]
+        for style, original in [(self.style, None), (self.style, ("copy.png", fixture("green"))), (other, source)]:
+            job = generation.prepare(self.lib, style, "unrelated", source=original)
+            generation.finish(self.lib, job, fixture("orange"), "other.png")
+        record = gallery.query(self.lib, "job", first)
+        self.assertEqual([v["id"] for v in record["versions"]], [first, second])
+        self.assertEqual([s["prompt"] for s in record["steps"] if s["prompt"]], ["intermediate", "final"])
+        self.assertEqual(gallery.query(self.lib, "job", second)["versions"], record["versions"])
+        self.lib.delete_result(output["id"], first)
+        self.assertEqual([v["id"] for v in gallery.query(self.lib, "job", second)["versions"]], [second])
+        self.assertFalse(gallery.query(self.lib, "job", first)["output"]["available"])
+        self.lib.delete(self.style, 2)
+        with self.assertRaises(LookupError):
+            self.lib.delete_result(generation.history(self.lib, second)["result"], second)
+        self.assertTrue(gallery.query(self.lib, "job", second)["output"]["available"])
 
     def test_delete_generated_file_keeps_inputs_promoted_copy_panel_and_prompts(self):
         ref = self.lib.add(self.style, fixture(), "ref.png")
