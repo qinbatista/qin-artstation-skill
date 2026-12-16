@@ -127,6 +127,43 @@ function card(item) {
     <img alt="${esc(item.name)}" src="/api/thumb/${item.id}" loading="lazy">${disabled}</button>
     <button data-split="${item.id}" class="square" title="拆图" aria-label="拆图 ${esc(item.name)}">${icon('split')}</button></div>`
 }
+function syncArrows(row) {
+  const end = row.scrollWidth - row.clientWidth
+  const overflow = row.childElementCount > 1 && end > 1
+  row.previousElementSibling.hidden = !overflow || row.scrollLeft < 1
+  row.nextElementSibling.hidden = !overflow || end - row.scrollLeft < 1
+  row.tabIndex = overflow ? 0 : -1
+}
+const stripSizes = new ResizeObserver(entries => {
+  for (const {target} of entries) syncArrows(target)
+})
+function setupStrip(row) {
+  row.classList.add('rail')
+  function arrow(direction, label) {
+    const button = document.createElement('button')
+    button.className = 'square step ' + (direction < 0 ? 'back' : 'next')
+    button.hidden = true
+    button.setAttribute('aria-label', label)
+    button.innerHTML = icon('chevron')
+    button.onclick = event => {
+      event.stopPropagation()
+      const step = row.children[1].offsetLeft - row.children[0].offsetLeft
+      row.scrollBy({left:direction * step * Math.max(1, Math.floor(row.clientWidth / step))})
+    }
+    return button
+  }
+  row.before(arrow(-1, '向左滚动'))
+  row.after(arrow(1, '向右滚动'))
+  row.onscroll = () => syncArrows(row)
+  stripSizes.observe(row)
+}
+function renderStrip(row, images, empty='') {
+  const shape = galleryShape(images)
+  row.classList.toggle('wide', shape === 'wide')
+  row.classList.toggle('tall', shape === 'tall')
+  row.innerHTML = images.length ? images.map(card).join('') : empty
+  syncArrows(row)
+}
 function createPanel(id) {
   const root = $('#collection').content.firstElementChild.cloneNode(true)
   const find = selector => root.querySelector(selector)
@@ -147,6 +184,8 @@ function createPanel(id) {
   fold.setAttribute('aria-controls', body.id)
   menu.id = 'actions-' + id
   setupMenu(find('.options'), menu)
+  setupStrip(sources)
+  setupStrip(results)
   find('.copyStyle span').textContent = 'ID ' + id
   find('.copyStyle').onclick = guard(() => copy(id))
   find('.upload').onclick = () => choose(id)
@@ -180,19 +219,17 @@ function createPanel(id) {
     find('.disabledRefs').hidden = refs.every(i => i.active)
     find('.disabledRefs span:last-child').textContent = showDisabled ? '隐藏停用' : '查看停用'
     find('.upload').hidden = !selected.length
-    sources.className = 'grid sources ' + galleryShape(selected)
-    sources.innerHTML = selected.length ? selected.map(card).join('') :
-      `<button class="dropbox" title="PNG、JPG、WebP · 最大 32 MB">${icon('plus')}添加参考图</button>`
+    renderStrip(sources, selected,
+      `<button class="dropbox" title="PNG、JPG、WebP · 最大 32 MB">${icon('plus')}添加参考图</button>`)
   }
 
   const renderHistory = guard(async () => {
     const request = ++historyRequest
-    if (!records.open) return results.replaceChildren()
+    if (!records.open) return renderStrip(results, [])
     const current = await api('style/' + id)
     if (!records.open || request !== historyRequest) return
     const outputs = current.images.filter(i => i.kind === 'generated').reverse()
-    results.className = 'grid results ' + galleryShape(outputs)
-    results.innerHTML = outputs.map(card).join('')
+    renderStrip(results, outputs)
   })
   records.ontoggle = renderHistory
   body.onclick = guard(async event => {
@@ -221,8 +258,13 @@ function createPanel(id) {
     root.scrollIntoView({block:'nearest'})
     root.focus({preventScroll:true})
   }
+  function remove() {
+    stripSizes.unobserve(sources)
+    stripSizes.unobserve(results)
+    root.remove()
+  }
   $('#collections').append(root)
-  return {root, update, reveal}
+  return {remove, update, reveal}
 }
 
 function followLink() {
@@ -237,7 +279,7 @@ async function refresh() {
   const ids = new Set(data.styles.map(s => s.id))
   for (const [id, panel] of panels) {
     if (ids.has(id)) continue
-    panel.root.remove()
+    panel.remove()
     panels.delete(id)
   }
   for (const style of data.styles) {

@@ -9,10 +9,12 @@
 <script type="module" src="/app.js"></script>
 </head>
 <body class="library">
-<header class="libraryNav">
-  <nav aria-label="工作区"><a href="/" aria-current="page">画风库</a><a href="/panels">UI 拆图</a></nav>
-  <small id="offline" role="status" hidden>已断开</small>
-  <button class="plain square" popovertarget="tools" aria-label="更多操作" title="更多操作"><span data-icon="more"></span></button>
+<header class="toolbar">
+  <nav class="destinations" aria-label="工作区"><a href="/" aria-current="page">画风库</a><a href="/panels">UI 拆图</a></nav>
+  <div class="actions">
+    <small id="offline" role="status" hidden>已断开</small>
+    <button class="plain square" popovertarget="tools" aria-label="更多操作" title="更多操作"><span data-icon="more"></span></button>
+  </div>
   <div id="tools" class="menu" popover>
     <button id="storage"><span data-icon="folder"></span>存储位置</button>
     <button id="help"><span data-icon="help"></span>使用指南</button>
@@ -38,10 +40,10 @@
       <button class="upload plain square" title="添加参考图" aria-label="添加参考图"><span data-icon="image"></span></button>
     </div>
     <div class="body">
-      <div class="sources"></div>
+      <div class="strip" role="group" aria-label="参考图"><div class="sources"></div></div>
       <details class="records" hidden>
         <summary><span data-icon="chevron"></span>生成记录</summary>
-        <div class="results"></div>
+        <div class="strip" role="group" aria-label="生成记录"><div class="results"></div></div>
       </details>
     </div>
   </article>
