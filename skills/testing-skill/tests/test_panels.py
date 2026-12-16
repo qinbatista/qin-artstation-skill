@@ -1,0 +1,216 @@
+"""UI decomposition tests use a deterministic renderer and a disposable library."""
+from http.client import HTTPConnection
+from io import BytesIO
+import json
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+import xml.etree.ElementTree as ET
+from zipfile import ZipFile
+
+from PIL import Image
+from psd_tools import PSDImage
+
+from artstation import panels, toolkit
+from artstation.codex_panel import Codex, generated_bytes
+from artstation.library import Library, ROOT
+from artstation.server import Server
+from test_station import fixture, running
+
+
+def component(color):
+    image = Image.new("RGBA", (180, 90))
+    image.paste(color, (20, 15, 160, 75))
+    image.putpixel((0, 0), (100, 120, 140, 1))
+    stream = BytesIO()
+    image.save(stream, "PNG")
+    return stream.getvalue()
+
+
+class Renderer:
+    executable = "fixture"
+
+    def __init__(self):
+        self.calls = []
+        self.assets = [component("orange"), component("purple")]
+
+    def analyze(self, data, panel):
+        self.calls.append(("plan", data))
+        return [
+            dict(name="底层", role="panel", x=-4, y=1, w=70, h=30, description="orange"),
+            dict(name="按钮", role="button", x=14, y=9, w=35, h=20, description="purple"),
+            dict(name="文字", role="label", x=15, y=11, w=28, h=10, text='A & "B" <甲>', color="#ffd155", description="caption"),
+        ]
+
+    def generate(self, data, panel, part):
+        self.calls.append((part["name"], data))
+        return self.assets[part["order"]]
+
+
+class PanelTests(unittest.TestCase):
+    def setUp(self):
+        cache = Path(os.environ.get("CODEX_PROJECT_CACHE_ROOT", ROOT / "Cache"))
+        cache.mkdir(exist_ok=True, parents=True)
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="temp-panel-test-", dir=cache)))
+        self.lib = Library(self.root)
+        self.data = fixture()
+        self.renderer = Renderer()
+        self.key = panels.add(self.lib, self.data, "商店.png")["id"]
+
+    def execute(self, resume=False):
+        panels.process(self.lib, self.key, panels.claim(self.lib, self.key, resume), self.renderer)
+
+    def test_native_art_and_placement(self):
+        self.execute()
+        panel = panels.get(Library(self.root), self.key, paths=True)
+        self.assertEqual(Path(panel["path"]).parent.name, "remote-panels")
+        self.assertEqual(Path(panel["path"]).read_bytes(), self.data)
+        self.assertEqual(self.renderer.calls, [(name, self.data) for name in ("plan", "底层", "按钮")])
+        base, button, label = panel["parts"]
+        self.assertEqual(base["native"], [180, 90])
+        self.assertEqual(base["alpha"], [20, 15, 160, 75])
+        self.assertEqual(base["frame"], dict(x=-14, y=-7, w=90, h=45))
+        self.assertEqual(button["frame"], dict(x=9, y=4, w=45, h=30))
+        self.assertEqual(Path(button["path"]).parent.parent.name, "temp-splits")
+        self.assertNotIn("path", label)
+        with ZipFile(BytesIO(toolkit.bundle(self.lib, self.key))) as archive:
+            self.assertIsNone(archive.testzip())
+            manifest = json.loads(archive.read("manifest.json"))
+            self.assertNotIn(str(self.root), str(manifest))
+            self.assertEqual(manifest["source"]["sha"], panel["sha"])
+            styles = archive.read("Panel.uss").decode()
+            uxml = ET.fromstring(archive.read("Panel.uxml"))
+            document = PSDImage.open(BytesIO(archive.read("Panel.psd")))
+            self.assertEqual(document.size, (65, 49))
+            self.assertEqual([layer.name for layer in document], ["底层", "按钮"])
+            self.assertEqual(document[0].left, -14)
+            self.assertEqual(uxml[0].attrib["src"], "Panel.uss")
+            self.assertEqual(uxml[1][2].attrib["text"], label["text"])
+            self.assertTrue(uxml[1][1].tag.endswith("}Button"))
+            self.assertIn("#ffd155", styles)
+            self.assertIn("left: 9px; top: 4px; width: 45px; height: 30px", styles)
+            for entry, node in zip(manifest["parts"], uxml[1], strict=True):
+                self.assertEqual(node.attrib["name"], entry["element"])
+                if entry["role"] == "label":
+                    self.assertNotIn("file", entry)
+                else:
+                    self.assertIn(entry["file"], styles)
+                    self.assertEqual(archive.read(entry["file"]), self.renderer.assets[entry["order"]])
+
+    def test_pause_resume_and_stale_claim(self):
+        token = panels.claim(self.lib, self.key)
+        with self.assertRaises(ValueError):
+            panels.claim(self.lib, self.key)
+        draw = self.renderer.generate
+
+        def pause_after_first(*args):
+            panels.pause(self.lib, self.key)
+            return draw(*args)
+
+        with patch.object(self.renderer, "generate", pause_after_first):
+            panels.process(self.lib, self.key, token, self.renderer)
+        saved = panels.get(self.lib, self.key)
+        self.assertEqual(saved["state"], "paused")
+        self.assertTrue(saved["parts"][0]["available"])
+        with self.assertRaises(ValueError):
+            toolkit.bundle(self.lib, self.key)
+        with self.assertRaises(ValueError):
+            self.execute()
+        self.execute(True)
+        self.assertEqual(panels.get(self.lib, self.key)["state"], "ready")
+        self.assertEqual([call[0] for call in self.renderer.calls], ["plan", "底层", "按钮"])
+        with self.assertRaises(ValueError):
+            self.execute(True)
+
+    def test_failure_keeps_completed_work_and_checks_hashes(self):
+        original = self.renderer.assets[1]
+        self.renderer.assets[1] = self.data
+        with self.assertRaisesRegex(ValueError, "独立生成"):
+            self.execute()
+        self.assertEqual(panels.get(self.lib, self.key)["state"], "failed")
+        self.renderer.assets[1] = original
+        self.execute(True)
+        self.assertEqual([item[0] for item in self.renderer.calls], ["plan", "底层", "按钮", "按钮"])
+        complete = panels.get(self.lib, self.key, paths=True)
+        Path(complete["parts"][0]["path"]).write_bytes(fixture())
+        with self.assertRaisesRegex(ValueError, "内容已改变"):
+            toolkit.bundle(self.lib, self.key)
+        Path(complete["path"]).write_bytes(original)
+        with self.assertRaisesRegex(ValueError, "原图内容已改变"):
+            panels.source_bytes(self.lib, complete)
+
+    def test_invalid_plans_and_opaque_controls(self):
+        panel = panels.get(self.lib, self.key)
+        sample = self.renderer.analyze(self.data, panel)[0]
+        for invalid in ([], [sample] * 65, [{**sample, "w": 0}], [{**sample, "role": "unknown"}], [{**sample, "x": 99}]):
+            with self.assertRaises(ValueError):
+                panels.validate_plan(invalid, 65, 49)
+        data = BytesIO()
+        Image.new("RGB", (99, 52)).save(data, "PNG")
+        with self.assertRaisesRegex(ValueError, "透明背景"):
+            panels.art_info(data.getvalue(), sample, panel)
+
+    def test_library_link_and_custom_locations(self):
+        lib = Library(config={"cache": self.root, "panels": self.root / "sources", "splits": self.root / "output"})
+        key = panels.add(lib, self.data, "demo")["id"]
+        panels.process(lib, key, panels.claim(lib, key), self.renderer)
+        actual = panels.get(lib, key, paths=True)
+        self.assertEqual(Path(actual["path"]).parent, lib.roots["panels"])
+        self.assertEqual(Path(actual["parts"][0]["path"]).parent.parent, lib.roots["splits"])
+        style = lib.create("Art")["id"]
+        image = lib.add(style, self.data, "demo")
+        first = panels.from_image(lib, image["id"])
+        self.assertEqual(first, panels.from_image(lib, image["id"]))
+        panel = panels.get(lib, first["id"], paths=True)
+        self.assertEqual(panel["path"], str(lib.path(image)))
+
+    def test_codex_output_is_scoped_to_the_current_thread(self):
+        thread = "12345678-1234-1234-1234-123456789abc"
+        path = self.root / "generated_images" / thread
+        path.mkdir(parents=True)
+        events = [{"type": "thread.started", "thread_id": thread}]
+        (path / "part.png").write_bytes(self.data)
+        self.assertEqual(generated_bytes(events, self.root), self.data)
+        (path / "extra.png").write_bytes(self.data)
+        for invalid in (events, [], [{"type": "thread.started", "thread_id": "../../other"}]):
+            with self.assertRaises(ValueError):
+                generated_bytes(invalid, self.root)
+        panel = panels.get(self.lib, self.key)
+        codex = Codex(self.root)
+        plan = self.renderer.analyze(self.data, panel)
+        with patch.object(codex, "execute", return_value=[dict(role="background"), *plan]):
+            self.assertEqual(codex.analyze(self.data, panel), plan)
+        with patch.object(codex, "execute", return_value=self.data) as execute:
+            codex.generate(self.data, panel, panels.validate_plan(plan, 65, 49)[0])
+            self.assertIn("Never crop", execute.call_args.args[2])
+
+    def test_start_requires_explicit_consent(self):
+        server = Server(self.lib, 0)
+        server.renderer = self.renderer
+        with running(server) as port:
+            http = HTTPConnection("127.0.0.1", port, timeout=4)
+            self.addCleanup(http.close)
+
+            def submit(url, data, status=200):
+                http.request("POST", "/api/" + url, data, {"X-Studio": "1"})
+                response = http.getresponse()
+                self.assertEqual(response.status, status)
+                return json.load(response)
+
+            key = submit("panel?name=panel.png", self.data)["id"]
+            submit("startpanel/" + key, b"{}", 400)
+            self.assertEqual(self.renderer.calls, [])
+            submit("startpanel/" + key, b'{"sendToCodex":true}')
+            server.panel_worker.submit(lambda: None).result(timeout=4)
+            submit("startpanel/" + key, b'{"sendToCodex":true}', 400)
+            http.request("GET", "/api/panel/" + key)
+            state = json.load(http.getresponse())
+            self.assertEqual(state["state"], "ready")
+            self.assertNotIn(str(self.root), str(state))
+            http.request("GET", "/api/part/" + state["parts"][0]["id"])
+            self.assertEqual(http.getresponse().read(), self.renderer.assets[0])
+            http.request("GET", "/api/toolkit/" + key)
+            with ZipFile(BytesIO(http.getresponse().read())) as archive:
+                self.assertIn("Panel.uxml", archive.namelist())
