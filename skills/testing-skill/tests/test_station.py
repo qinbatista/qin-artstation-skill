@@ -66,6 +66,66 @@ class StationTests(unittest.TestCase):
         self.assertEqual(self.lib.listing(), [])
         self.style = self.lib.create("UI 画风", "Matte")["id"]
 
+    def test_analysis_uses_all_originals_and_freezes_only_a_current_style(self):
+        ids = [self.lib.add(self.style, fixture(color), color)["id"]
+               for color in ("red", "green", "blue", "cyan", "yellow", "black", "white")]
+        self.lib.update(self.style, 8, disable=ids[-1:])
+        batch = generation.agent_job(self.lib, self.style, "one-off", selected=ids[:1],
+                                     source=("only-edit.png", fixture("purple")))
+        self.assertEqual(batch["status"], "needsStylePrompt")
+        self.assertEqual([r["id"] for r in batch["references"]], ids[:-1])
+        self.assertTrue(all(Path(r["path"]).is_file() for r in batch["references"]))
+        self.assertNotIn("one-off", str(batch))
+        self.assertEqual(self.lib.show(self.style)["jobs"], [])
+        self.assertEqual(list(self.lib.roots["reference"].rglob("inputs/*.png")), [])
+        with self.assertRaises(ValueError):
+            self.lib.set_style_prompt(self.style, 9, "0" * 64, "wrong originals")
+        self.lib.set_style_prompt(self.style, 9, batch["basis"], "Layered planes")
+        job = generation.agent_job(self.lib, self.style, "one-off", selected=ids[:1])
+        self.assertEqual(len(job["snapshot"]["references"]), 1)
+        self.assertEqual(job["snapshot"]["stylePrompt"]["count"], 6)
+        self.assertIn("Layered planes", job["nextPrompt"])
+        self.assertIn("Matte", job["nextPrompt"])
+        self.lib.update(self.style, 10, name="New name")
+        self.assertTrue(self.lib.show(self.style)["stylePrompt"]["current"])
+        self.lib.update(self.style, 11, enable=ids[-1:])
+        self.assertFalse(self.lib.show(self.style)["stylePrompt"]["current"])
+        updated = generation.agent_job(self.lib, self.style, "new")
+        self.assertEqual(updated["status"], "needsStylePrompt")
+        with self.assertRaises(ValueError):
+            self.lib.set_style_prompt(self.style, 9, batch["basis"], "stale")
+        self.lib.set_style_prompt(self.style, 12, updated["basis"], "Other")
+        self.assertEqual(generation.recipe(Library(self.root), job["id"])["snapshot"], job["snapshot"])
+
+    def test_ordered_retry_rounds_bind_prompts_checks_and_candidates(self):
+        job = generation.agent_job(self.lib, self.style, "a tree")
+        key = job["id"]
+        details = dict(number=1, used_prepared=True, check_prompt="Count leaves?", check="Two missing",
+                       next_prompt="  more leaves\n")
+        generation.retry(self.lib, key, fixture("red"), **details)
+        with self.assertRaises(ValueError):
+            generation.retry(self.lib, key, fixture("red"), **details)
+        with self.assertRaises(ValueError):
+            generation.finish(self.lib, key, fixture("green"), "out", used_prepared=True, number=1, check="stale")
+        self.assertEqual(generation.recipe(self.lib, key)["nextPrompt"], "  more leaves\n")
+        generation.retry(self.lib, key, fixture("blue"), number=2, sent_prompt="  changed\n", check="dark",
+                         check_prompt="Check contrast", next_prompt="lighter")
+        self.assertEqual(self.lib.results(self.style), [])
+        generation.finish(self.lib, key, fixture("green"), "out", number=3, used_prepared=True,
+                          check_prompt="Verify contrast", check="Correct")
+        reopened = Library(self.root)
+        record = generation.recipe(reopened, key)
+        rounds = record["rounds"]
+        self.assertEqual([r["sentPrompt"] for r in rounds], [job["nextPrompt"], "  changed\n", "lighter"])
+        self.assertEqual([r["verdict"] for r in rounds], ["retry", "retry", "accepted"])
+        self.assertEqual([r["checkPrompt"] for r in rounds], ["Count leaves?", "Check contrast", "Verify contrast"])
+        self.assertEqual(Path(rounds[0]["path"]).read_bytes(), fixture("red"))
+        self.assertEqual(rounds[-1]["sha"], record["output"]["sha"])
+        self.assertEqual(len(reopened.results(self.style)), 1)
+        self.assertNotIn(str(self.root), json.dumps(gallery.query(reopened, "job", key)))
+        reopened.delete_result(record["result"], key)
+        self.assertEqual(generation.history(reopened, key)["rounds"][1]["feedback"], "dark")
+
     def test_persistent_ids_and_private_paths(self):
         self.assertEqual(self.lib.database.parent.name, "remote-library")
         first = self.lib.add(self.style, fixture(), "../sample.png")

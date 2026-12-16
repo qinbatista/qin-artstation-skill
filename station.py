@@ -20,6 +20,12 @@ def parser():
     create.add_argument("--notes", default="")
     sub.add_parser("list")
     sub.add_parser("show").add_argument("style")
+    sub.add_parser("style-inputs", help="Inspect every enabled reference for visual analysis").add_argument("style")
+    synthesis = sub.add_parser("style-prompt", help="Save reusable visual direction for the reviewed originals")
+    synthesis.add_argument("style")
+    synthesis.add_argument("--revision", required=True, type=int)
+    synthesis.add_argument("--basis", required=True)
+    synthesis.add_argument("--text", required=True)
     edit = sub.add_parser("update")
     edit.add_argument("style")
     edit.add_argument("--revision", type=int, required=True)
@@ -49,13 +55,18 @@ def parser():
     step.add_argument("name")
     step.add_argument("--detail", default="")
     step.add_argument("--prompt", default="")
-    finish = sub.add_parser("finish")
-    finish.add_argument("job")
-    finish.add_argument("file", type=Path)
-    sent = finish.add_mutually_exclusive_group()
-    sent.add_argument("--used-prepared", action="store_true", help="Confirm the frozen prompt was used verbatim")
-    sent.add_argument("--sent-prompt", help="Exact prompt used if it differed from the handoff")
-    finish.add_argument("--check", default="", help="Observed visual checks, recorded with this result")
+    for action in ("retry", "finish"):
+        render = sub.add_parser(action)
+        render.add_argument("job")
+        render.add_argument("file", type=Path)
+        sent = render.add_mutually_exclusive_group(required=True)
+        sent.add_argument("--used-prepared", action="store_true", help="Confirm the current handoff was used verbatim")
+        sent.add_argument("--sent-prompt", help="Exact prompt used if it differed from the handoff")
+        render.add_argument("--round", dest="number", type=int, required=action == "retry")
+        render.add_argument("--check", required=True, help="Observed visual checks")
+        render.add_argument("--check-prompt", default="", help="Exact validation prompt, if one was used")
+        if action == "retry":
+            render.add_argument("--next-prompt", required=True, help="Complete revised prompt to use next")
     sub.add_parser("cancel").add_argument("job")
     sub.add_parser("panel-add").add_argument("file", type=Path)
     sub.add_parser("panels")
@@ -110,6 +121,10 @@ def main(args):
             return library.listing()
         case "show":
             return library.show(args.style, paths=True)
+        case "style-inputs":
+            return generation.style_inputs(library, args.style)
+        case "style-prompt":
+            return library.set_style_prompt(args.style, args.revision, args.basis, args.text)
         case "update":
             return library.update(args.style, args.revision, name=args.name, notes=args.notes, comment=args.comment, enable=args.enable, disable=args.disable)
         case "add":
@@ -118,18 +133,25 @@ def main(args):
             return library.promote(args.image, args.replace)
         case "generate":
             source = (args.source.name, load(args.source)) if args.source else None
+            if args.engine == "agent":
+                return generation.agent_job(library, args.style, args.prompt, edit=args.edit, selected=args.reference,
+                                            source=source, request=args.request)
             key = generation.prepare(library, args.style, args.prompt, args.engine, args.edit, args.reference, source=source, request=args.request)
-            if args.engine != "agent":
-                generation.run(library, key)
+            generation.run(library, key)
             return generation.recipe(library, key)
         case "job":
             return generation.recipe(library, args.job)
         case "step":
             return generation.step(library, args.job, args.name, args.detail, args.prompt)
-        case "finish":
-            item = generation.finish(library, args.job, load(args.file), args.file.name, used_prepared=args.used_prepared, sent_prompt=args.sent_prompt, check=args.check)
+        case "retry" | "finish":
+            details = dict(used_prepared=args.used_prepared, sent_prompt=args.sent_prompt, check=args.check,
+                           check_prompt=args.check_prompt, number=args.number)
+            if args.command == "retry":
+                return generation.retry(library, args.job, load(args.file), next_prompt=args.next_prompt, **details)
+            item = generation.finish(library, args.job, load(args.file), args.file.name, **details)
             record = generation.history(library, args.job)
-            return dict(item, path=str(library.path(item)), job=args.job, state=record["state"], result=record["result"], steps=record["steps"])
+            return dict(item, path=str(library.path(item)), job=args.job, state=record["state"],
+                        result=record["result"], steps=record["steps"], rounds=record["rounds"])
         case "cancel":
             return generation.cancel(library, args.job)
         case "panel-add":

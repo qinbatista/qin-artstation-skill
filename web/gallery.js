@@ -525,14 +525,24 @@ export function mountGallery(host, adapter) {
     const fields = []
     if (prepared?.request && prepared.request !== record.prompt) fields.push(['原始需求', prepared.request])
     if (record.prompt !== final) fields.push(['本次要求', record.prompt])
-    if (prepared?.common) fields.push(['通用提示词', prepared.common])
-    if (snapshot.notes) fields.push(['画风提示词', snapshot.notes])
+    if (snapshot.stylePrompt) fields.push([`画风通用提示词 · ${snapshot.stylePrompt.count} 张参考图`, snapshot.stylePrompt.text])
+    if (snapshot.notes) fields.push(['画风规则与备注', snapshot.notes])
+    if (prepared?.common) fields.push(['基础生成指令', prepared.common])
     if (prepared && prepared.final !== final) fields.push(['预备提示词', prepared.final])
     const inputs = snapshot.references.map((ref, index) => {
       const source = ref.id === target
       return `<details><summary>图 ${index + 1} · ${source ? '编辑底图' : '画风参考'} · ${esc(ref.id)}</summary>
         <img loading="lazy" src="${esc(inputPreview(record.id, ref.id))}" alt="图 ${index + 1} 素材预览">
         ${ref.name ? `<p>${esc(ref.name)}</p>` : ''}<code>SHA-256 ${esc(ref.sha)}</code></details>`
+    }).join('')
+    const rounds = (record.rounds || []).map(round => {
+      const verdict = {retry:'修改后重试', accepted:'已通过', unchecked:'未记录验证'}[round.verdict]
+      const lines = [['实际使用的提示词', round.sentPrompt], ['验证提示词', round.checkPrompt],
+        ['核对结果', round.feedback], ['下一轮提示词', round.nextPrompt]]
+      return `<details class="generationRound"><summary>第 ${round.number} 轮 · ${verdict}</summary>
+        ${lines.filter(([, value]) => value).map(([label, value]) =>
+          `<strong>${label}</strong><p>${esc(value)}</p>`).join('')}
+        <code>SHA-256 ${esc(round.sha)}</code></details>`
     }).join('')
     const timeline = steps.map(step => {
       const expose = step.prompt && step !== rendered
@@ -562,6 +572,7 @@ export function mountGallery(host, adapter) {
       </section>
       <section class="process">
         <h3>生成步骤</h3><ol>${timeline}</ol>
+        ${rounds ? `<div class="rounds">${rounds}</div>` : ''}
         <div class="line"><h3>${title}</h3><button id="copyPrompt">${icon('copy')}复制提示词</button></div>
         <p class="finalPrompt" tabindex="0">${esc(final)}</p>
         ${fields.map(([label, value]) => `<details><summary>${label}</summary><p>${esc(value)}</p></details>`).join('')}

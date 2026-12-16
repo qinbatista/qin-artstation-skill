@@ -66,6 +66,10 @@ To use an existing local Stable Diffusion WebUI-compatible API, add the numeric 
 
 Use the same environment and library as the server. Commands print JSON. By default, `generate` prepares a Codex task with up to five active originals in import order. Use `--edit IMAGE_ID` to put a revision source first. Repeat `--reference IMAGE_ID` to select specific inputs. Codex registers the original output with `finish`. The gallery displays results automatically.
 
+### Learn a collection's style
+
+The first Codex request with active references returns `needsStylePrompt` with the complete set of verified originals. In the current Codex session, follow the [visual analysis workflow](skills/artstation/SKILL.md#learn-the-shared-visual-style) to distill recurring traits across all images. Save the synthesis using the returned revision and batch digest. Repeat the request. Future generations reuse the synthesis until the enabled originals change. Running the CLI alone does not start another AI session.
+
 ### Edit an attached image
 
 Use the two commands below around one authorized image generation. The first returns the ordered files and composed prompt. The second registers the native result and returns a verified receipt.
@@ -77,16 +81,18 @@ Use the two commands below around one authorized image generation. The first ret
 
 `--source` stores a job-only original first, followed by up to four distinct style references. The collection revision and active references stay unchanged. The original and output cannot replace a reference implicitly. The task brief is combined with the shared rules and style notes once in `snapshot.prompts.final`. Send this text verbatim with `snapshot.references`. If the final text changed, use `--sent-prompt "exact text"` instead of `--used-prepared`. Without a confirmation the gallery labels the agent prompt as prepared.
 
-For additional attempts, use `step JOB_ID "step name" --detail "observed outcome" --prompt "exact prompt"`. Only record observable actions and inputs. After completion this appends a dated note. The local catalog retains history when an output is cleaned up. Historical jobs show their original prompt and known milestones. New rules are never applied retroactively.
+To record a rejected image and prepare its revision use `retry JOB_ID draft.png --round 1 --used-prepared --check "observed issue" --next-prompt "full revised prompt"`. Use the returned `nextPrompt` and increment the round for each attempt. Both `retry` and `finish` accept `--check-prompt` for the exact validation prompt. Use `step` for other observed actions. The local history keeps earlier prompts, checks and image digests even after the files are cleaned up. Future style changes leave earlier jobs intact.
 
 For local generation, `--engine pattern` creates a deterministic mirrored pattern from reference pixels using the prompt as a seed. `--engine local` uses the configured model. Both register their own results. No model weights are bundled.
 
 ```sh
 .venv/bin/python station.py create "Ink wash"
 .venv/bin/python station.py add STYLE_ID reference.png
+.venv/bin/python station.py style-inputs STYLE_ID
+.venv/bin/python station.py style-prompt STYLE_ID --revision N --basis HASH --text "Shared traits observed in the originals"
 .venv/bin/python station.py generate STYLE_ID "A garden at dusk"
 .venv/bin/python station.py job JOB_ID
-.venv/bin/python station.py finish JOB_ID result.png
+.venv/bin/python station.py finish JOB_ID result.png --used-prepared --check "Checked composition and colors"
 .venv/bin/python station.py show STYLE_ID
 .venv/bin/python station.py panel-add ui.png
 .venv/bin/python station.py panel-run PANEL_ID

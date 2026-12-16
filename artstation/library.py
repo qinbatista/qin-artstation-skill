@@ -21,6 +21,9 @@ CREATE TABLE IF NOT EXISTS styles(
 CREATE TABLE IF NOT EXISTS deleted_styles(
     style TEXT PRIMARY KEY NOT NULL REFERENCES styles
 );
+CREATE TABLE IF NOT EXISTS style_prompts(
+    style TEXT PRIMARY KEY REFERENCES styles, basis TEXT NOT NULL, text TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS images(
     id TEXT PRIMARY KEY, style TEXT NOT NULL REFERENCES styles, kind TEXT NOT NULL,
     name TEXT NOT NULL, ext TEXT NOT NULL, width INTEGER, height INTEGER, sha TEXT NOT NULL,
@@ -40,6 +43,13 @@ CREATE TABLE IF NOT EXISTS job_steps(
     name TEXT NOT NULL, detail TEXT NOT NULL, prompt TEXT NOT NULL, kind TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS steps_by_job ON job_steps(job);
+CREATE TABLE IF NOT EXISTS job_rounds(
+    job TEXT NOT NULL REFERENCES jobs, number INTEGER NOT NULL, created INTEGER NOT NULL,
+    sentPrompt TEXT NOT NULL, checkPrompt TEXT NOT NULL, feedback TEXT NOT NULL,
+    verdict TEXT NOT NULL CHECK(verdict IN ('retry','accepted','unchecked')),
+    nextPrompt TEXT NOT NULL, sha TEXT NOT NULL, ext TEXT NOT NULL,
+    PRIMARY KEY(job, number)
+);
 CREATE TABLE IF NOT EXISTS reviews(
     style TEXT NOT NULL REFERENCES styles, revision INTEGER, comment TEXT NOT NULL, created INTEGER NOT NULL
 );
@@ -106,6 +116,25 @@ def checked_style(db, style, revision):
     if type(revision) is not int or revision != current["revision"]:
         raise ValueError("画风已更新，请刷新后重新核对")
     return current
+
+
+def reference_basis(refs):
+    """Membership depends on active original bytes, independent of file names and order."""
+    return sha256("\n".join(sorted(ref["sha"] for ref in refs)).encode()).hexdigest()
+
+
+def style_prompt(db, style, refs):
+    row = db.execute("SELECT basis,text FROM style_prompts WHERE style=?", (style,)).fetchone()
+    return dict(row, current=row["basis"] == reference_basis(refs)) if row else None
+
+
+def save_round(db, job, attempt, sha, ext):
+    number = db.execute("SELECT count(*)+1 FROM job_rounds WHERE job=?", (job,)).fetchone()[0]
+    if attempt["number"] != number:
+        raise ValueError("生成轮次已变化，请先重新读取任务")
+    db.execute("""INSERT INTO job_rounds VALUES(:job,:number,:created,:sentPrompt,:checkPrompt,
+                :feedback,:verdict,:nextPrompt,:sha,:ext)""",
+               dict(attempt, job=job, created=int(time.time()), sha=sha, ext=ext))
 
 
 def uid():
@@ -284,10 +313,27 @@ class Library:
             for item in images:
                 self.describe(item, paths)
             result["images"] = images
+            refs = [item for item in images if item["kind"] == "reference" and item["active"]]
+            result["stylePrompt"] = style_prompt(db, style, refs)
             result["jobs"] = [dict(row) for row in db.execute("SELECT id,engine,prompt,state,error,result,created,json_extract(snapshot,'$.edit') AS edit FROM jobs WHERE style=? ORDER BY rowid DESC", (style,))]
             result["reviews"] = [dict(row) for row in db.execute("SELECT * FROM reviews WHERE style=? ORDER BY rowid DESC", (style,))]
             result["splits"] = [dict(row) for row in db.execute("SELECT * FROM splits WHERE image IN (SELECT id FROM images WHERE style=?) ORDER BY rowid DESC", (style,))]
             return result
+
+    def set_style_prompt(self, style, revision, basis, text):
+        """Bind a visual synthesis to the entire reviewed batch, never to a generation job."""
+        text = clean(text, 3000, True)
+        with self.connect(True) as db:
+            checked_style(db, style, revision)
+            refs = db.execute("SELECT sha FROM images WHERE style=? AND kind='reference' AND active=1", (style,)).fetchall()
+            if not refs or basis != reference_basis(refs):
+                raise ValueError("画风参考图已变化或为空，请重新读取全部启用的原图")
+            old = style_prompt(db, style, refs)
+            if not old or not old["current"] or text != old["text"]:
+                db.execute("INSERT OR REPLACE INTO style_prompts VALUES(?,?,?)", (style, basis, text))
+                db.execute("UPDATE styles SET revision=revision+1 WHERE id=?", (style,))
+                revision += 1
+            return dict(id=style, revision=revision, stylePrompt=style_prompt(db, style, refs))
 
     def update(self, style, revision, *, name=None, notes=None, comment="", enable=(), disable=()):
         with self.connect(True) as db:
@@ -318,7 +364,7 @@ class Library:
 
     decode_reference = staticmethod(original)
 
-    def add(self, style, data, filename, *, job=None, replace=None, steps=()):
+    def add(self, style, data, filename, *, job=None, replace=None, steps=(), attempt=None):
         image, ext = original(data) if job else self.decode_reference(data)
         kind = "generated" if job else "reference"
         item = dict(id=uid(), style=style, kind=kind, name=clean(filename, 255, True), ext=ext, width=image.width, height=image.height, sha=sha256(data).hexdigest(), created=int(time.time()))
@@ -362,6 +408,8 @@ class Library:
                 if old is None:
                     db.execute("""INSERT INTO images(id,style,kind,name,ext,width,height,sha,created) VALUES(:id,:style,:kind,:name,:ext,:width,:height,:sha,:created)""", item)
                 if job:
+                    if attempt:
+                        save_round(db, job, attempt, item["sha"], ext)
                     db.execute("UPDATE jobs SET state='done',result=?,error=NULL WHERE id=?", (item["id"], job))
                     for step in steps:
                         log_step(db, job, *step)

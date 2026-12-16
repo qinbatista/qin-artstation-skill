@@ -302,6 +302,12 @@ footer{justify-content:flex-end;flex-wrap:wrap;margin-top:18px}
 .process li::before{content:"";position:absolute;width:8px;height:8px;left:-4.5px;top:6px;background:var(--mint);border-radius:50%}
 .process time{color:var(--dim);font-size:12px;display:inline-block;margin-left:10px;font-variant-numeric:tabular-nums}
 .process li p{margin-top:3px}
+.process .rounds{margin:8px 0 18px}
+.process .generationRound{border-left:2px solid var(--edge);padding-left:12px}
+.process .generationRound[open]{border-color:var(--accent)}
+.generationRound strong{display:block;margin:10px 0 4px;font-size:13px;color:var(--dim)}
+.generationRound p{white-space:pre-wrap;overflow-wrap:anywhere}
+.generationRound code{display:block;overflow-wrap:anywhere;margin:10px 0;color:var(--dim)}
 .process .finalPrompt{max-height:32dvh;overflow:auto;border-radius:8px;padding:12px;background:var(--soft);color:var(--ink);margin:8px 0}
 @media(max-width:700px){
   .recordGrid{grid-template-columns:minmax(0,1fr);gap:18px}

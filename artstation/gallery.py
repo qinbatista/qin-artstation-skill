@@ -38,8 +38,9 @@ def change(library, action, key, body):
             raise ValueError("请先确认删除生成文件")
         return library.delete_result(key, body["job"])
     if action == "generate":
-        job = generation.prepare(library, key, body["prompt"], body.get("engine", "agent"),
-                                 body.get("edit"), body.get("selected"))
+        engine = body.get("engine", "agent")
+        job = generation.prepare(library, key, body["prompt"], engine,
+                                 body.get("edit"), body.get("selected"), require_style=engine == "agent")
         return {"id": job}
     if action == "cancel":
         return generation.cancel(library, key)
