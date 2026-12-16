@@ -2,7 +2,6 @@ const $ = selector => document.querySelector(selector)
 const glyphs = {
   panel:'M3 4h18v16H3zM3 9h18M15 9v11',
   swap:'M3 7h17l-4-4m5 14H4l4 4',
-  spark:'M10 5q1 8 8 8-7 1-8 9-1-8-8-9 7 0 8-8ZM18 2v6M15 5h6',
   visible:'M2 12q10-16 20 0-10 16-20 0M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
   hidden:'M3 3l18 18M3 12l3-4m3-2c4-2 9 0 13 6l-3 4M3 12q6 9 13 6',
   plus: 'M12 5v14M5 12h14',

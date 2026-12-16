@@ -9,7 +9,7 @@ const screens = new Map()
 const picker = $('#pick')
 const list = $('#screens')
 const splitter = $('#splitter')
-let connected, running, version = 0
+let running, version = 0
 const active = state => ['planning', 'generating'].includes(state)
 
 async function copy(id) {
@@ -24,7 +24,7 @@ function createScreen(summary) {
   const find = selector => root.querySelector(selector)
   const fold = find('.fold'), body = find('.screenBody')
   const viewport = find('.viewport'), surface = find('.surface'), sheet = find('.sheet')
-  const run = find('.run'), handoff = find('.handoff')
+  const pause = find('.pause'), handoff = find('.handoff')
   const addLayer = find('.addLayer'), layerFiles = find('.layerFiles')
   const range = find('.mix input'), compare = find('.compare')
   const foldKey = 'artstation.fold.ui.' + id
@@ -34,14 +34,12 @@ function createScreen(summary) {
 
   find('.name').id = 'screen-' + id
   find('.name').textContent = stem.replace(/[-_]0\d+$/, '').trim() || stem
-  fold.title = name
+  find('.name').title = name
   root.setAttribute('aria-labelledby', 'screen-' + id)
   body.id = 'screenBody-' + id
   fold.setAttribute('aria-controls', body.id)
   const screenId = find('.screenId')
-  screenId.innerHTML = `<span class="idKind">拆图<span> ID</span></span>
-    <span class="idSymbol">${icon('split')}</span>
-    <span class="idValue">${esc(id)}</span>${icon('copy')}`
+  screenId.textContent = id
   bindIdentity(screenId, {type:'panel', name, id, notify})
   sheet.style.width = width + 'px'
   sheet.style.height = height + 'px'
@@ -362,34 +360,28 @@ function createScreen(summary) {
     const art = panel.parts.filter(p => p.role !== 'label')
     const done = art.filter(p => p.available).length
     const missing = art.some(p => p.native && !p.available)
-    find('progress').hidden = !processing
-    if (art.length) {
-      find('progress').max = art.length
-      find('progress').value = done
-    } else find('progress').removeAttribute('value')
-    find('.runbox').hidden = panel.state !== 'draft' && !processing
-    run.disabled = busy || !!panel.stop || (!connected && !processing)
-    find('.layerActions').hidden = !['ready','document'].includes(panel.state) || panel.compositeOnly
-    handoff.disabled = busy || missing
-    find('.runText').textContent = processing ? '本步后暂停' : 'Codex 自动拆图'
-    const messages = {
-      draft:'原图将发给 Codex，可能消耗图像额度。',
-      generating:`素材 ${done} / ${art.length}`,
-      failed:(panel.error || '生成中断') + '。重试前请核对已有结果。'
+    find('.runbox').hidden = !processing
+    if (processing) {
+      pause.disabled = busy || !!panel.stop
+      const progress = find('progress')
+      progress.max = art.length || 1
+      if (art.length) progress.value = done
+      else progress.removeAttribute('value')
+      find('.message').textContent = panel.state === 'generating' ? `素材 ${done} / ${art.length}` : ''
     }
-    const detail = missing ? '临时素材已清理，请恢复原件。' :
-      !connected && !processing && panel.state !== 'ready' ? '请安装并登录 Codex CLI 后重启服务。' : messages[panel.state] || ''
-    find('.message').textContent = detail
-    if (missing || panel.state === 'failed') find('.items').title = detail
+    find('.layerActions').hidden = !['ready','document'].includes(panel.state) || panel.compositeOnly
+    find('.inspector').hidden = !processing && !panel.tree.length && find('.layerActions').hidden
+    handoff.disabled = busy || missing
+    if (missing) find('.items').title = '临时素材已清理，请恢复原件。'
+    else if (panel.state === 'failed') find('.items').title = panel.error || '生成中断'
     else find('.items').removeAttribute('title')
   }
-  run.onclick = async () => {
-    if (busy || !panel || (panel.state !== 'draft' && !active(panel.state))) return
+  pause.onclick = async () => {
+    if (busy || !panel || !active(panel.state) || panel.stop) return
     busy = true
     updateState()
     try {
-      if (active(panel.state)) await request('pausepanel/'+panel.id, {})
-      else await request('startpanel/'+panel.id, {sendToCodex:true})
+      await request('pausepanel/'+panel.id, {})
       await load()
     } catch (e) { notify(e.message) }
     finally { busy = false; updateState() }
@@ -407,7 +399,7 @@ function createScreen(summary) {
         await navigator.clipboard.writeText(prompt)
         notify('已复制拼接指令')
       } catch {
-        window.prompt('复制到游戏项目的 Codex 对话中', prompt)
+        window.prompt('请手动复制拼接指令', prompt)
       }
     } catch (e) { notify(e.message) }
     finally { busy = false; updateState() }
@@ -473,7 +465,6 @@ export async function refresh(revealId) {
   const token = ++version
   const data = await request('panels')
   if (token !== version || splitter.hidden) return
-  connected = data.codex
   running = data.panels.some(p => active(p.state))
   const ids = new Set(data.panels.map(p => p.id))
   for (const [id, screen] of screens) {
