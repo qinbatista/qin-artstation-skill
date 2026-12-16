@@ -624,20 +624,20 @@ export function mountGallery(host, adapter) {
     const canDelete = generated && settings.deleteResult && current.output
     popup(item.name, `
       <div class="previewActions" role="group" aria-label="图片操作">
-        <a class="plain square" href="${url}" download="${esc(item.id + '.' + item.ext)}" title="下载原图" aria-label="下载原图">${icon('download')}</a>
-        ${reference ? previewButton('use', item.active ? 'trash' : 'plus', item.active ? '从集合移除' : '重新启用') : ''}
         ${!reference ? previewButton('slice', 'split', '拆图') : ''}
         ${generated ? previewButton('use', 'image', '设为参考图') : ''}
         ${(job?.canReplace ?? job?.edit) ? previewButton('replace', 'swap', '替换原参考图') : ''}
-        ${canDelete ? previewButton('deleteResult', 'trash', '删除生成文件') : ''}
         ${extras ? previewButton('previewMore', 'more', '更多操作') : ''}
+        <a class="plain square" href="${url}" download="${esc(item.id + '.' + item.ext)}" title="下载原图" aria-label="下载原图">${icon('download')}</a>
+        ${reference ? previewButton('use', item.active ? 'trash' : 'plus', item.active ? '从集合移除' : '重新启用') : ''}
+        ${canDelete ? previewButton('deleteResult', 'trash', '删除生成文件') : ''}
       </div>
       ${extras ? `<div class="menu" id="previewExtras" popover>${extras}</div>` : ''}
       <div class="viewer"><img src="${url}" alt="${esc(item.name)}"></div>`, 'imageDialog')
     const title = $('#modalTitle')
     title.title = item.name
     const size = document.createElement('small')
-    title.after(size)
+    title.after(size, $('.previewActions'))
     if (item.width && item.height) size.textContent = item.width + ' × ' + item.height
     const image = $('.viewer img')
     image.onload = () => {
