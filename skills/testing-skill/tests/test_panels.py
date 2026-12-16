@@ -216,6 +216,8 @@ class PanelTests(unittest.TestCase):
         self.assertEqual(document[2].bbox, (9, 4, 54, 34))
         self.assertIsNone(document[2].topil().getchannel("A").getbbox())
         self.assertEqual([layer.visible for layer in document], [True, False, False, False])
+        with self.assertRaisesRegex(ValueError, "缺少组件"):
+            toolkit.resources(self.lib, self.key)
 
     def test_game_handoff_matches_zip_and_protects_user_edits(self):
         self.execute()
@@ -331,6 +333,52 @@ class PanelTests(unittest.TestCase):
         self.assertEqual([n["url"] for n in nodes], paths * 2)
         self.assertEqual(nodes[1]["reuseOf"], nodes[0]["id"])
         self.assertEqual(len(PSDImage.open(BytesIO(files["Panel.psd"]))), 3)
+
+    def test_background_is_reversible_and_preserves_controls_and_reuse(self):
+        base, button, label = self.renderer.analyze(self.data, None)
+        scene = dict(base, role="background", x=0, y=0, w=65, h=49)
+        plate = dict(base, name="固定空盘", x=6, y=8, w=48, h=24)
+        repeat = dict(button, name="另一位置", x=28, reuseOf=button["name"])
+        icon = dict(plate, name="浮标", role="icon")
+        plan = dict(sourceSha256=panels.get(self.lib, self.key)["sha"],
+                    parts=[scene, plate, button, label, repeat, icon])
+        bg = BytesIO()
+        Image.new("RGBA", (65, 49), "navy").save(bg, "PNG")
+        self.renderer.assets = [bg.getvalue(), component("green"), component("orange"), None, None, component("pink")]
+        panels.process(self.lib, self.key, panels.claim(self.lib, self.key), self.renderer, plan=plan)
+        panel = panels.get(self.lib, self.key)
+        ids = [p["id"] for p in panel["parts"]]
+        request = dict(sourceSha256=panel["sha"], revision=0)
+        for selection in ([0], [0, 0], [1, 5], [0, 2], [0, 3], [0, 4], [0, 5]):
+            with self.subTest(selection=selection), self.assertRaises(ValueError):
+                layers.save(self.lib, panel, dict(request, background=[ids[i] for i in selection]))
+        edit = dict(request, background=ids[:2])
+        change = layers.save(self.lib, panel, edit)
+        with self.assertRaisesRegex(ValueError, "更新"):
+            layers.save(self.lib, panel, edit)
+        current = panels.get(self.lib, self.key)
+        self.assertEqual(current["revision"], 1)
+        self.assertEqual(panels.listing(self.lib)[0]["total"], 5)
+        self.assertEqual([p["id"] for p in current["parts"]], [change["id"], *ids[2:]])
+        self.assertEqual(current["parts"][3]["reuseOf"], 2)
+        self.assertEqual(layers.assembly_order(current)[0], change["id"])
+        self.assertEqual(current["parts"][0]["composedFrom"], ids[:2])
+        with Image.open(BytesIO(panels.asset_bytes(self.lib, change["id"]))) as image:
+            self.assertEqual(image.size, (65, 49))
+            self.assertEqual(image.getpixel((0, 0)), (0, 0, 128, 255))
+            self.assertEqual(image.getpixel((30, 20)), (0, 128, 0, 255))
+        manifest, files = toolkit.resources(self.lib, self.key)
+        self.assertEqual(len([n for n in files if n.startswith("Images/")]), 3)
+        self.assertEqual(manifest["parts"][3]["file"], manifest["parts"][1]["file"])
+        self.assertEqual(panels.source_bytes(self.lib, current), self.data)
+        for i in (0, 1):
+            self.assertEqual(panels.asset_bytes(self.lib, ids[i]), self.renderer.assets[i])
+        layers.add_png(self.lib, current, dict(request, revision=1), "新增", component("red"))
+        layers.save(self.lib, panels.get(self.lib, self.key), dict(request, revision=2, background=[]))
+        restored = panels.get(self.lib, self.key)
+        self.assertEqual(restored["parts"][:-1], panel["parts"])
+        self.assertTrue(restored["parts"][-1]["addition"])
+        self.assertEqual(panels.listing(self.lib)[0]["total"], 7)
 
     def test_cli_checks_plan_before_claiming_or_requesting_generation(self):
         plan = self.root / "plan.json"

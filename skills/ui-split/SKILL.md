@@ -30,6 +30,7 @@ description: Reconstruct a complete game UI with Codex, inspect independent gene
 - 用同一个「＋」或 `panel-add` 打开 PSD、PSB。点组名展开子层。未编辑的文档按原字节下载。复杂蒙版或混合效果保留原件，仅供合成预览。
 - 新拆图按画面从底到顶排列。用 `groupPath` 名称数组表示嵌套组，相邻且路径相同的组件归入同组。同角色、等比缩放的相同素材用 `reuseOf` 指向已出现的原件唯一名称。每个实例独立定位，交接时所有相同 PNG 共用一个文件，按清单的 `file` 读取。
 - 在拆图视图拖动控件，PSD 中同一按钮的图层一起移动。用 `panel-layout PANEL_ID edit.json` 保存时提供当前 `sourceSha256`、`revision`，以及 `move`（组件 id、整数 x 和 y）、`paths`（全部组件 ID 到组路径的映射）或 `offsets`（控件槽位 ID 到相对原始位置的整数位移 [dx, dy]）。传入空的 offsets 对象恢复全部原位。原点在画布左上，单位为原图像素。
+- 已生成的面板可在核对玩法后用同一命令提交 `sourceSha256`、`revision` 和 `background`。数组里放原底图和确认固定的组件 ID。按原 PSD 位置合并已生成的 PNG，保留各张原件。按钮、文字、复用素材和会改变前景遮挡的层不能并入底图。重新打开 PSD 核对画布和边缘。需恢复时读取最新版本再传 `background: []`。每次改变图层结构后重新读取槽位 ID。
 - 图层基线记录所有层，运行时布局只投影可见层。`compositeOnly` 标记复杂效果和多画板文档，保留原件，不作为可直接交接的单屏处理。
 - 在可编辑 PSD 或已完成拆图中点层数，选择「添加 PNG」，也可直接拖到该面板。整图居中，超出画布时等比缩小显示。原件保存在面板素材目录。从素材的「⋯」或完整图层列表移除新增层，原件仍保留。页面底部的「＋」始终新建面板。
 - `panel-inspect PANEL_ID` 输出[图层基线](schemas/layers.schema.json)。用 [changes.json](schemas/changes.schema.json) 指定原图及布局摘要、目标层和同目录下的独立 PNG，执行 `panel-patch PANEL_ID changes.json` 新建修订面板。操作集合成员时两个命令都带 `--member MEMBER_ID`。同名图层用层级槽位 ID 区分。基线失效先重新读取。

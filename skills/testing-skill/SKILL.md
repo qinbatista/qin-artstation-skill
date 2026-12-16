@@ -10,7 +10,7 @@ Use the Python environment from [the setup guide](../../README.md). Run
 [Photoshop tests](tests/test_photoshop.py) check folders, identical names, revision conflicts, selective replacement, shared textures and package integrity.
 
 [The runtime tests](tests/test_station.py) own the SQLite, loopback API, local model contract and PSD round-trip cases.
-[Panel tests](tests/test_panels.py) cover Codex consent, resume, native image integrity, UI Toolkit placement and the unpacked handoff with a deterministic renderer.
+[Panel tests](tests/test_panels.py) cover Codex consent, resume, native image integrity, reversible background consolidation, shared textures at different scales, UI Toolkit placement and the unpacked handoff with a deterministic renderer.
 Use a disposable library in `Cache/temp-*`. Leave the user's library untouched.
 
 For interface changes, run a separate server with `--cache` before `serve` and a free port.

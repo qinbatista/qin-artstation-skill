@@ -48,6 +48,7 @@
         {"id":"codex","file":"artstation/codex_panel.py","symbol":"Codex.execute","anchor":"def execute(self, data, panel, prompt, planning):","summary":"Isolate a Codex plan or native image run."},
         {"id":"assembly","file":"artstation/layers.py","symbol":"assembly_order","anchor":"def assembly_order(panel):","summary":"Plan background-first reveal steps in screen rows without changing PSD stacking."},
         {"id":"preview-layer","file":"artstation/toolkit.py","symbol":"preview_layer","anchor":"def preview_layer(library, key):","summary":"Render the preview with the same image placement and text pixels as the PSD."},
+        {"id":"fixed-background","file":"artstation/toolkit.py","symbol":"fixed_background","anchor":"def fixed_background(library, panel, selection):","summary":"Combine reviewed static PNGs at PSD coordinates without sampling the reference. Keep placements and source art reversible."},
         {"id":"import","file":"artstation/layers.py","symbol":"import_document","anchor":"def import_document(library, raw, name):","summary":"Retain Photoshop originals and project layer slots onto the source canvas."},
         {"id":"inventory","file":"artstation/photoshop.py","symbol":"inventory","anchor":"def inventory(raw, source_sha, member=None, material=None):","summary":"Bind Photoshop slots and pixel hashes to a document revision."},
         {"id":"pack","file":"artstation/exchange.py","symbol":"collection","anchor":"def collection(library, ids):","summary":"Package independent layout instances and verify each source and PSD."},

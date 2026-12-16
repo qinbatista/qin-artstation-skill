@@ -199,8 +199,12 @@ def add_png(library, panel, request, name, raw, *, center=None):
         raise ValueError("超出图层或像素上限")
     spec = dict(name=name, role="illustration", addition=True, description="", text="", **frame)
     info = dict(sha=ps.digest(raw), native=list(image.size), alpha=alpha, frame=frame)
+    return _store_png(library, panel, request, spec, info, raw)
+
+
+def _store_png(library, panel, request, spec, info, raw):
     key = uid()
-    root = library.roots["panels"]
+    root = library.roots["panels" if spec.get("addition") else "splits"]
     target = root / panel["id"] / (key+".png")
     if not target.resolve().is_relative_to(root) or target.parent.is_symlink():
         raise ValueError("组件路径无效")
@@ -210,20 +214,34 @@ def add_png(library, panel, request, name, raw, *, center=None):
     try:
         if target.read_bytes() != raw:
             raise ValueError("组件原件校验失败")
-        values = (key, panel["id"], 1+max((p["order"] for p in parts), default=-1),
-                  ps.canonical(spec).decode(), ps.canonical(info).decode())
-        return dict(save(library, panel, request, addition=values), id=key)
+        values = (key, ps.canonical(spec).decode(), ps.canonical(info).decode())
+        return dict(_commit(library, panel, request, values), id=key)
     except Exception:
         target.unlink(missing_ok=True)
         raise
 
 
-def save(library, panel, request, *, addition=None):
-    """Compare-and-swap one panel, keeping the captured plan and immutable original intact."""
-    if not isinstance(request, dict) or addition is None and set(request) not in (
+def save(library, panel, request):
+    if not isinstance(request, dict) or set(request) not in (
             {"revision", "sourceSha256", "paths"}, {"revision", "sourceSha256", "move"},
-            {"revision", "sourceSha256", "offsets"}, {"revision", "sourceSha256", "remove"}):
+            {"revision", "sourceSha256", "offsets"}, {"revision", "sourceSha256", "remove"},
+            {"revision", "sourceSha256", "background"}):
         raise ValueError("布局请求字段无效")
+    if "background" in request:
+        from .toolkit import fixed_background
+        selection = request["background"]
+        if panel["state"] != "ready" or panel["document"] or not isinstance(selection, list):
+            raise ValueError("只能为已完成的生成面板指定固定底图")
+        if selection:
+            spec, info, raw = fixed_background(library, panel, selection)
+            return _store_png(library, panel, request, spec, info, raw)
+        if not panel["parts"][0].get("composedFrom"):
+            raise ValueError("当前没有合并的底图")
+    return _commit(library, panel, request)
+
+
+def _commit(library, panel, request, image=None):
+    """Compare-and-swap one panel, keeping the captured plan and immutable original intact."""
     if request["sourceSha256"] != panel["sha"] or type(request["revision"]) is not int or request["revision"] != panel["revision"]:
         raise ValueError("布局已更新，请刷新")
     parts = {part["id"]: part for part in panel["parts"]}
@@ -235,8 +253,15 @@ def save(library, panel, request, *, addition=None):
         if (old["revision"] if old else 0) != panel["revision"]:
             raise ValueError("布局已更新，请刷新")
         data = json.loads(old["data"]) if old else {}
-        if addition is not None:
-            db.execute("INSERT INTO ui_parts(id,panel,seq,spec,art) VALUES(?,?,?,?,?)", addition)
+        if image is not None:
+            key, spec, art = image
+            seq = -1 if "background" in request else db.execute(
+                "SELECT COALESCE(max(seq),-1)+1 FROM ui_parts WHERE panel=?", (panel["id"],)).fetchone()[0]
+            db.execute("INSERT INTO ui_parts(id,panel,seq,spec,art) VALUES(?,?,?,?,?)",
+                       (key, panel["id"], seq, spec, art))
+        elif "background" in request:
+            db.execute("DELETE FROM ui_parts WHERE panel=? AND seq=-1", (panel["id"],))
+            data.get("paths", {}).pop(panel["parts"][0]["id"], None)
         elif "remove" in request:
             key = request["remove"]
             if not isinstance(key, str) or not parts.get(key, {}).get("addition"):

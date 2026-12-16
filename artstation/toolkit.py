@@ -5,7 +5,7 @@ import json
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 from psd_tools import PSDImage
 from psd_tools.api.layers import Group, PixelLayer
 from psd_tools.constants import Compression
@@ -111,6 +111,50 @@ def _layer_pixels(library, part):
     return _placed_png(panels.asset_bytes(library, part["id"]), part["frame"])
 
 
+def fixed_background(library, panel, selection):
+    """Consolidate reviewed static layers at PSD coordinates. Never sample the reference."""
+    parts = panel["parts"]
+    if not 2 <= len(selection) <= len(parts) or not all(isinstance(i, str) for i in selection):
+        raise ValueError("请选择底图和需要合并的固定组件 ID")
+    keys = set(selection)
+    base = parts[0]
+    chosen = [p for p in parts if p["id"] in keys]
+    bounds = (base["x"], base["y"], base["w"], base["h"])
+    if (len(chosen) != len(selection) or chosen[0] is not base or base["role"] != "background"
+            or base.get("composedFrom") or bounds != (0, 0, panel["width"], panel["height"])):
+        raise ValueError("需要一张未合并的全屏底图和不重复的组件 ID")
+    reused = {p["reuseOf"] for p in parts if p.get("reuseOf")}
+    for part in chosen:
+        if (part["role"] in ("label", "button") or part.get("addition") or part.get("offset")
+                or part.get("reuseOf") or part["order"] + 1 in reused or not part.get("available")):
+            raise ValueError("不能合并文字、按钮、复用、移动、新增或缺失的组件")
+
+    # Reject crossings of painted silhouettes. Resizing transparent margins
+    # can leave a near-invisible fringe with just one unit of 8-bit alpha.
+    canvas = Image.new("RGBA", (panel["width"], panel["height"]))
+    intervening = Image.new("L", canvas.size)
+    for part in parts[:chosen[-1]["order"] + 1]:
+        frame = part.get("frame", part)
+        at = frame["x"], frame["y"]
+        image = _layer_pixels(library, part)
+        alpha = Image.new("L", canvas.size)
+        alpha.paste(image.getchannel("A"), at)
+        if part["id"] in keys:
+            if ImageChops.darker(intervening, alpha).getextrema()[1] > 1:
+                raise ValueError("合并会改变前景遮挡，请保留独立图层")
+            canvas.alpha_composite(image, dest=at)
+        else:
+            intervening = ImageChops.lighter(intervening, alpha)
+    raw = ps.png(canvas)
+    frame = dict(x=0, y=0, w=canvas.width, h=canvas.height)
+    spec = dict(name="固定场景", role="background", text="", composedFrom=[p["id"] for p in chosen],
+                description="、".join(p["name"] for p in chosen), **frame)
+    info = panels.art_info(raw, spec, panel)
+    if info["frame"] != frame:
+        raise ValueError("合并后的底图未覆盖画布")
+    return spec, info, raw
+
+
 def preview_layer(library, key):
     """Render the same pixels as the PSD. Layout offsets affect placement only."""
     with library.connect() as db:
@@ -181,6 +225,8 @@ def resources(library, key):
         record = {k: value for k, value in part.items() if k not in ("available", "filename")}
         record["element"] = "part-" + part["id"]
         if part["role"] != "label":
+            if not part.get("available"):
+                raise ValueError("缺少组件原件，无法导出完整布局")
             record["file"] = "Images/" + part["sha"] + ".png"
             if record["file"] not in files:
                 files[record["file"]] = panels.asset_bytes(library, part["id"])

@@ -58,7 +58,9 @@ def listing(library):
         return [dict(r) for r in db.execute("""
             SELECT p.id, p.name, p.width, p.height, p.ext, p.state, p.stop,
                    COALESCE((SELECT revision FROM ui_layouts WHERE panel=p.id),0) AS revision,
-                   (SELECT count(*) FROM ui_parts WHERE panel=p.id) AS total
+                   (SELECT count(*) FROM ui_parts WHERE panel=p.id) -
+                   COALESCE((SELECT json_array_length(spec,'$.composedFrom')
+                             FROM ui_parts WHERE panel=p.id AND seq=-1),0) AS total
             FROM ui_panels p ORDER BY p.rowid DESC""")]
 
 
@@ -120,8 +122,16 @@ def get(library, key, *, paths=False):
     panel.pop("run")
     panel["parts"] = []
     names = set()
+    # The optional flattened background occupies a reserved slot. Leave the
+    # original plan, files and placement IDs intact so a layout edit can undo it.
+    if parts and parts[0]["seq"] == -1:
+        merged = set(json.loads(parts[0]["spec"])["composedFrom"])
+        parts = [row for row in parts if row["id"] not in merged]
+    positions = {row["seq"] + 1: i for i, row in enumerate(parts, 1)}
     for row in parts:
-        part = {"id": row["id"], "order": row["seq"], **json.loads(row["spec"])}
+        part = {"id": row["id"], "order": len(panel["parts"]), **json.loads(row["spec"])}
+        if "reuseOf" in part:
+            part["reuseOf"] = positions[part["reuseOf"]]
         if part["role"] != "label":
             part["filename"] = png_filename(part["name"], names)
         if row["art"]:
