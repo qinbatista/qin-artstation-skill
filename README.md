@@ -17,10 +17,19 @@ On Windows, create the environment with `py -3.12 -m venv .venv` and use `.venv\
 ## First collection
 
 1. Type any name and select **创建画风**. The suggestions only fill the name field. Add PNG, JPEG or WebP files by selecting, dropping or pasting them. Original bytes are preserved. Click the ID to copy it.
-2. Select **生成新图**. **交给 Codex** creates a task on disk. Paste the instruction into a conversation opened in this repository. An agent can inspect the task and return the original, or you can use **回填**. No file is sent to a provider by the gallery. A text-only task can start an empty collection.
+2. Select **生成新图**. **交给 Codex** creates a task on disk. Paste the instruction into a conversation opened in this repository. An agent can inspect the task and return the original, or you can use **回填**. Preparing this style task keeps its files local. A text-only task can start an empty collection.
 3. **本地纹样** creates a deterministic mirrored pattern from reference pixels. Its text is a seed. **本机模型** supports prompt-based generation when a compatible local model is configured below. No model weights are bundled.
 4. Compare the generated gallery with the references directly above it. Use **设为参考图** to make a lasting copy. **AI 审查** copies a review request for Codex. To revise one reference, open it and choose **修订参考图**. **替换原参考图** retires the old image only after you approve the result. Restore it under **查看停用**.
-5. Choose **拆图** on any image. Pick a grid, detect fully transparent gutters or draw non-overlapping rectangles. Rename the parts, export and download the ZIP. It contains transparent PNGs, a source-size layered PSD and a placement manifest. Reopen the image for previous exports. Splitting preserves visible pixels. It cannot recover artwork hidden behind another object.
+5. Choose **拆图** on an image or open [UI 拆图](http://127.0.0.1:8765/panels) to import a complete UI directly. You can drop or paste a screenshot without creating a collection.
+
+## Full UI reconstruction
+
+Imports, inspection and export run locally. **Codex 自动拆图** requires a signed-in Codex CLI with image generation available on the server's PATH. Verify the account with `codex login status`. Starting a run sends the full UI to the configured Codex service for analysis and again for each visual component. It may consume image credits. Only submit images you are authorized to share. The CLI may retain its own generated originals.
+
+- Codex identifies the stack and generates complete components, including inferred hidden regions. Live text becomes editable labels. Review the result in **原图**, **叠加** or **拼合**. Select a layer to compare its placement with its native dimensions. The eye toggles only affect inspection. Inferred art and fonts can differ from the reference.
+- Pause after the current step. If a run fails, check existing output before resuming. Completed images stay registered. The service never silently resubmits a failed generation.
+- **复制游戏拼接指令** prepares a local folder and copies a prompt for an agent in your game project. **导出 Unity 包** downloads a ZIP of the same UI files plus a source-size layered PSD for art inspection. Copy `Panel.uxml`, `Panel.uss` and `Images/` together. `manifest.json` records IDs, paint order, hashes, native sizes and placement. The layout positions each full texture so its visible bounds align with the source, preserving all PNG bytes. Font choice, behavior and screen adaptation belong in the game.
+- Standalone imports keep the original in the library. A panel opened from the gallery points to the selected image. Keep that image and generated components until you have saved your handoff.
 
 ## Storage and optional configuration
 
@@ -28,10 +37,11 @@ On Windows, create the environment with `py -3.12 -m venv .venv` and use `.venv\
 | --- | --- |
 | `Cache/remote-library/` | SQLite catalog including collection IDs, reviews, snapshots and job status |
 | `Cache/remote-styles/` | Original and promoted references, including inactive ones |
+| `Cache/remote-panels/` | Directly imported UI originals |
 | `Cache/temp-generated/` | Temporary originals returned by generation jobs |
-| `Cache/temp-splits/` | Temporary ZIP exports |
+| `Cache/temp-splits/` | Native generated components, unpacked handoffs and CLI ZIP exports |
 
-All four locations are local. The prefixes describe retention. There is no automatic sync or purge. Stop the service before backing up both lasting folders or moving a library. Keep any temporary images or exports you still need. Removing a temporary file leaves its historical record. Keep private files outside Git.
+All storage locations are local. The prefixes describe retention. There is no automatic sync or purge. Stop the service before backing up all lasting folders or moving a library. Keep any temporary images or exports you still need. Removing a temporary file leaves its historical record. Keep private files outside Git.
 
 For a separate empty library pass `--cache /path/to/library` **before** any subcommand. This overrides all storage paths. Otherwise, an optional ignored `artstation.local.json` at the repository root can set individual locations. Relative paths resolve from the repository root. Move the existing contents yourself before switching a path.
 
@@ -39,6 +49,7 @@ For a separate empty library pass `--cache /path/to/library` **before** any subc
 {
   "cache": "Cache",
   "reference": "Cache/remote-styles",
+  "panels": "Cache/remote-panels",
   "generated": "Cache/temp-generated",
   "splits": "Cache/temp-splits"
 }
@@ -57,7 +68,11 @@ Use the same environment as the server. Commands print JSON.
 .venv/bin/python station.py job JOB_ID
 .venv/bin/python station.py finish JOB_ID result.png
 .venv/bin/python station.py show STYLE_ID
-.venv/bin/python station.py split IMAGE_ID --grid 2 3
+.venv/bin/python station.py panel-add ui.png
+.venv/bin/python station.py panel-run PANEL_ID
+.venv/bin/python station.py panel PANEL_ID
+.venv/bin/python station.py panel-handoff PANEL_ID
+.venv/bin/python station.py panel-export PANEL_ID
 ```
 
-Replace IDs with values from the preceding commands. See the [style Skill](skills/artstation/SKILL.md), [split Skill](skills/ui-split/SKILL.md) and [test guide](skills/testing-skill/SKILL.md). The [MIT license](LICENSE) covers the code. Users retain responsibility for their own artwork and model terms.
+Replace IDs with values from the preceding commands. Only run `panel-run` with consent to send the source to Codex. The separate `split` CLI handles legacy non-UI sprite sheets only. See the [style Skill](skills/artstation/SKILL.md), [split Skill](skills/ui-split/SKILL.md) and [test guide](skills/testing-skill/SKILL.md). The [MIT license](LICENSE) covers the code. Users retain responsibility for their own artwork and model terms.

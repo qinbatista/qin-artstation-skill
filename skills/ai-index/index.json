@@ -29,13 +29,17 @@
     },
     {
       "id": "split",
-      "summary": "Preview and export editable source-canvas layers.",
+      "summary": "Full UI recognition, native generation and source-coordinate handoff.",
       "document": "skills/ai-index/structure.md",
-      "sources": ["artstation/splitting.py", "web/split.js", "skills/ui-split"],
-      "dependencies": [{"module":"library","reason":"Resolve immutable source bytes and persist the export link."}],
+      "sources": ["artstation/panels.py", "artstation/codex_panel.py", "artstation/toolkit.py", "artstation/splitting.py", "web/panels.js", "web/panels.html", "web/panels.css", "skills/ui-split"],
+      "dependencies": [{"module":"library","reason":"Resolve original images and persist ordered components."}],
       "code_targets": [
-        {"id":"split","file":"artstation/splitting.py","symbol":"split","anchor":"def split(library, image_id, spec, *, preview=False):","summary":"Plan source regions or produce a verified archive."},
-        {"id":"canvas","file":"web/split.js","symbol":"openSplit","anchor":"export function openSplit(item, {api, popup, guard, icon, esc, refresh}) {","summary":"Translate preview coordinates and send the reviewed plan."}
+        {"id":"process","file":"artstation/panels.py","symbol":"process","anchor":"def process(library, key, token, renderer):","summary":"Recognize, generate and resume incomplete parts."},
+        {"id":"art","file":"artstation/panels.py","symbol":"art_info","anchor":"def art_info(data, part, source):","summary":"Place native textures from their painted bounds."},
+        {"id":"codex","file":"artstation/codex_panel.py","symbol":"Codex.execute","anchor":"def execute(self, data, panel, prompt, planning):","summary":"Isolate a Codex plan or native image run."},
+        {"id":"handoff","file":"artstation/toolkit.py","symbol":"resources","anchor":"def resources(library, key):","summary":"Share verified PNGs and UI Toolkit assets across both delivery routes."},
+        {"id":"canvas","file":"web/panels.js","symbol":"drawParts","anchor":"function drawParts() {","summary":"Place layers on the original pixel canvas and update the inspector."},
+        {"id":"sheet","file":"artstation/splitting.py","symbol":"split","anchor":"def split(library, image_id, spec, *, preview=False):","summary":"Handle non-UI sprite sheets separately."}
       ]
     },
     {
@@ -43,7 +47,7 @@
       "summary": "Gallery, loopback API and command line.",
       "document": "skills/ai-index/structure.md",
       "sources": ["web/app.js", "web/app.css", "web/index.html", "web/mark.svg", "station.py", "artstation/server.py"],
-      "dependencies": [{"module":"library","reason":"Read collections and update references."},{"module":"generation","reason":"Submit jobs."},{"module":"split","reason":"Preview and export regions."}],
+      "dependencies": [{"module":"library","reason":"Read collections and update references."},{"module":"generation","reason":"Submit jobs."},{"module":"split","reason":"Inspect panels and export game assets."}],
       "code_targets": [
         {"id":"route","file":"artstation/server.py","symbol":"Handler.dispatch","anchor":"def dispatch(self):","summary":"Validate local requests and route images by ID."},
         {"id":"main","file":"station.py","symbol":"main","anchor":"def main(args):","summary":"Select storage and run the requested operation."},
@@ -56,7 +60,8 @@
       "document":"skills/ai-index/verification.md",
       "sources":["skills/testing-skill", "skills/ai-index", "README.md", "AGENTS.md", "LICENSE", "requirements.txt", ".gitignore"],
       "dependencies":[{"module":"interface","reason":"Verify the same routes used by the gallery."}],
-      "code_targets":[{"id":"roundtrip","file":"skills/testing-skill/tests/test_station.py","symbol":"StationTests.test_source_canvas_roundtrip","anchor":"def test_source_canvas_roundtrip(self):","summary":"Compare reopened layers and reconstructed pixels with the exact source."}]
+      "code_targets":[{"id":"native","file":"skills/testing-skill/tests/test_panels.py","symbol":"PanelTests.test_native_art_and_placement","anchor":"def test_native_art_and_placement(self):","summary":"Verify native texture identity, manifest, UXML, USS and PSD."},
+        {"id":"roundtrip","file":"skills/testing-skill/tests/test_station.py","symbol":"StationTests.test_source_canvas_roundtrip","anchor":"def test_source_canvas_roundtrip(self):","summary":"Compare reopened layers and reconstructed pixels with the exact source."}]
     }
   ]
 }
