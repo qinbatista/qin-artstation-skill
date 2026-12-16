@@ -2,6 +2,7 @@
 
 This standalone repository owns a local style library, generation handoffs and image splitting. Start at the [project index](skills/ai-index/SKILL.md). Read only the route for the requested task.
 
+- This project is exempt from company-wide skills and Git workflows. Commit directly to `main` and push to `origin/main` unless the user explicitly requests a different workflow.
 - Use the [style Skill](skills/artstation/SKILL.md) for collection IDs, generation tasks, visual reviews and revisions. Use the [split Skill](skills/ui-split/SKILL.md) for full UI reconstruction and Unity UI Toolkit handoff.
 - Use the project Python environment and `station.py`. Keep the same library selection throughout a task. Read back changes through the CLI or gallery.
 - The catalog is SQLite. Keep original bytes immutable and bind tasks to the exact reference snapshot. An edited reference requires approval before replacement.
