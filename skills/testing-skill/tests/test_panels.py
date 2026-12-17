@@ -16,8 +16,8 @@ from PIL import Image
 from psd_tools import PSDImage
 
 import station
-from artstation import layers, panels, toolkit
-from artstation.codex_panel import Codex, generated_bytes
+from artstation import exchange, layers, panels, replay, toolkit
+from artstation.codex_panel import Codex, align_repeats, generated_bytes
 from artstation.library import Library, ROOT
 from artstation.server import Server
 from test_station import fixture, running
@@ -393,6 +393,99 @@ class PanelTests(unittest.TestCase):
         panels.rebuild(self.lib, self.key, dict(stamp, revision=1, restore=True))
         self.assertEqual(panels.get(self.lib, self.key, paths=True), dict(before, revision=2))
 
+    def test_plan_only_keeps_original_answer_and_does_not_start_generation(self):
+        self.execute()
+        before = panels.get(self.lib, self.key)
+        _, button, label = self.renderer.analyze(self.data, before)
+        plate = dict(button, w=60, h=60)
+        small = dict(button, name="副钮", w=35, h=33, reuseOf=plate["name"])
+        caption = dict(label, name="第二处", reuseOf=label["name"])
+        raw = [plate, small, label, caption]
+        record = self.root / "review.json"
+        cmd = station.parser().parse_args(["--cache", str(self.root), "panel-plan", self.key, "--record", str(record)])
+        with patch.object(Codex, "execute", return_value=raw) as execute:
+            plan = station.main(cmd)
+            with self.assertRaises(FileExistsError):
+                station.main(cmd)
+        execute.assert_called_once()
+        self.assertEqual(execute.call_args.args[0], self.data)
+        self.assertTrue(execute.call_args.args[-1])
+        self.assertEqual(plan["sourceSha256"], before["sha"])
+        trace = json.loads(record.read_bytes())
+        self.assertEqual(trace["prompt"], execute.call_args.args[2])
+        self.assertEqual(trace["proposed"], raw)
+        self.assertEqual(trace["parts"], plan["parts"])
+        self.assertEqual(plan["parts"][1], dict(small, x=small["x"]+1, w=33))
+        self.assertEqual(plan["parts"][-1], dict(caption, reuseOf=""))
+        self.assertEqual(panels.get(self.lib, self.key), before)
+        with self.assertRaises(ValueError):
+            panels.validate_plan(raw, 65, 49)
+
+    def test_analysis_rejects_bad_aliases_and_model_specified_files(self):
+        _, button, label = self.renderer.analyze(self.data, None)
+        original = dict(button, name="原件", w=45, h=45)
+        copy = dict(original, name="副本", reuseOf="原件")
+        for plan in ([original, dict(copy, w=40)], [original, dict(copy, h=6, w=8)],
+                     [original, original, copy], [label, dict(label, name="其他", text="不同", reuseOf="文字")],
+                     [original, dict(copy, role="icon")]):
+            with self.assertRaises(ValueError):
+                panels.validate_plan(align_repeats(plan), 65, 49)
+        for field in ("assetId", "nativePng"):
+            with patch.object(Codex, "execute", return_value=[dict(original, **{field: "other"})]):
+                with self.assertRaisesRegex(ValueError, "字段"):
+                    Codex(self.root).analyze(self.data, panels.get(self.lib, self.key))
+
+    def test_offline_replay_checks_repositioned_layers_without_touching_the_catalog(self):
+        self.execute()
+        baseline = panels.get(self.lib, self.key)
+        layers.save(self.lib, baseline, dict(revision=0, sourceSha256=baseline["sha"],
+                                             move=dict(id=baseline["parts"][1]["id"], x=18, y=9)))
+        other = panels.add(self.lib, fixture("pink"), "second.png")["id"]
+        panels.process(self.lib, other, panels.claim(self.lib, other), Renderer())
+        archive = Path(exchange.collection(self.lib, [self.key, other])["path"])
+        cmd = station.parser().parse_args(["--cache", str(self.root), "panel-replay", str(archive)])
+        before = panels.listing(self.lib)
+        with patch.object(Codex, "execute", side_effect=AssertionError("must be offline")):
+            proof = station.main(cmd)
+            self.assertEqual(proof, station.main(cmd))
+        self.assertEqual(proof["materials"], 2)
+        self.assertEqual(proof["instances"], 4)
+        self.assertEqual(proof["byteSize"], sum(map(len, self.renderer.assets)))
+        self.assertEqual([item["labels"] for item in proof["replay"]], [1, 1])
+        self.assertTrue(all(item["psdBytesIdentical"] for item in proof["replay"]))
+        with patch.object(toolkit, "document_bytes", return_value=toolkit.photoshop(self.lib, other)):
+            with self.assertRaisesRegex(ValueError, "像素"):
+                station.main(cmd)
+        self.assertEqual(panels.listing(self.lib), before)
+        self.assertFalse(list(self.root.glob("temp-replay-*")))
+
+    def test_replay_rejects_incomplete_archive(self):
+        archive = Path(exchange.collection(self.lib, [self.key])["path"])
+        with self.assertRaisesRegex(ValueError, "完整"):
+            replay.check(self.lib, archive)
+        self.assertEqual(panels.get(self.lib, self.key)["state"], "draft")
+
+    def test_offline_compound_button_keeps_field_plate_chip_and_label_together(self):
+        panel = panels.get(self.lib, self.key)
+        field, plate, caption = self.renderer.analyze(self.data, panel)
+        parts = [dict(field, x=12, y=10, w=32, h=20), dict(plate, x=3, w=21),
+                 dict(plate, name="筹码", role="icon", x=8, y=14, w=10, h=10), caption]
+        request = dict(sourceSha256=panel["sha"], revision=0, parts=parts)
+        for part in parts:
+            part.update(groupPath=["金额选择"], anchor="bottom-left" if part["role"] == "button" else "parent")
+        for part, color in zip(parts[:-1], ("green", "brown", "yellow"), strict=True):
+            data = component(color)
+            part.update(nativePng=color+".png", nativeSha256=sha256(data).hexdigest())
+            (self.root / part["nativePng"]).write_bytes(data)
+        panels.rebuild(self.lib, self.key, request, folder=self.root)
+        ready = panels.get(self.lib, self.key)
+        self.assertEqual(ready["state"], "ready")
+        self.assertEqual({p["controlId"] for p in ready["parts"]}, {ready["parts"][0]["parentId"]})
+        layers.save(self.lib, ready, dict(sourceSha256=ready["sha"], revision=1,
+                                          move=dict(id=ready["parts"][0]["id"], x=14, y=11)))
+        moved = panels.get(self.lib, self.key)["parts"]
+        self.assertEqual([p.get("offset") for p in moved], [[2, 1]] * 4)
+
     def test_button_plates_share_bytes_but_move_only_with_their_own_icons(self):
         self.execute()
         initial = panels.get(self.lib, self.key)
@@ -421,6 +514,9 @@ class PanelTests(unittest.TestCase):
         self.assertEqual([panels.asset_bytes(self.lib, p["id"]) for p in panel["parts"]], [raw[i] for i in (0, 1, 0, 2)])
         _, files = toolkit.resources(self.lib, self.key)
         self.assertEqual(sum(len(v) for k, v in files.items() if k.startswith("Images/")), sum(map(len, raw)))
+        archive = Path(exchange.collection(self.lib, [self.key])["path"])
+        result = replay.check(self.lib, archive)
+        self.assertEqual((result["materials"], result["instances"]), (3, 4))
         layers.save(self.lib, panel, dict(sourceSha256=initial["sha"], revision=1, move=dict(id=bolt["id"], x=38, y=10)))
         moved = panels.get(self.lib, self.key)["parts"]
         self.assertEqual([(p["x"], p["y"]) for p in moved], [(2, 3), (7, 8), (33, 5), (38, 10)])

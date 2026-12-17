@@ -1,5 +1,6 @@
 """Command line for local style and layer work."""
 import argparse
+from contextlib import nullcontext
 import json
 from pathlib import Path
 import sqlite3
@@ -19,6 +20,9 @@ def parser():
     sub.add_parser("panel-add").add_argument("file", type=Path)
     sub.add_parser("panels")
     sub.add_parser("panel").add_argument("id")
+    plan = sub.add_parser("panel-plan", help="Analyze the full source with Codex without generating art or editing the panel")
+    plan.add_argument("id")
+    plan.add_argument("--record", type=Path, help="Keep the prompt and raw and aligned plans in a new JSON file")
     auto = sub.add_parser("panel-run", help="Send the original to Codex for analysis and complete image generation")
     auto.add_argument("id")
     auto.add_argument("--resume", action="store_true")
@@ -28,6 +32,8 @@ def parser():
     sub.add_parser("panel-export").add_argument("id")
     sub.add_parser("panel-pack").add_argument("ids", nargs="+")
     sub.add_parser("panel-verify").add_argument("archive", type=Path)
+    replay = sub.add_parser("panel-replay", help="Rebuild an archive in isolation and compare layers and pixels")
+    replay.add_argument("archive", type=Path)
     layout = sub.add_parser("panel-layout", help="Apply a source-bound group assignment or move")
     layout.add_argument("id")
     layout.add_argument("changes", type=Path)
@@ -75,6 +81,14 @@ def main(args):
             return panels.listing(library)
         case "panel":
             return panels.get(library, args.id, paths=True)
+        case "panel-plan":
+            panel = panels.get(library, args.id)
+            if panel["document"] or panel["state"] in panels.ACTIVE:
+                raise ValueError("请使用空闲的完整界面原图")
+            data = panels.source_bytes(library, panel)
+            with args.record.open("x", encoding="utf-8") if args.record else nullcontext() as record:
+                parts = Codex(library.cache).analyze(data, panel, record=record)
+            return dict(sourceSha256=panel["sha"], parts=parts)
         case "panel-run":
             plan = None
             if args.plan is not None:
@@ -110,6 +124,9 @@ def main(args):
             return exchange.collection(library, args.ids)
         case "panel-verify":
             return exchange.verify(args.archive)
+        case "panel-replay":
+            from artstation import replay
+            return replay.check(library, args.archive)
         case "panel-export":
             data = toolkit.bundle(library, args.id)
             path = library.roots["splits"] / (args.id + ".zip")

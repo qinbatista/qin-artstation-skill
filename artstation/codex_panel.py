@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 
 from .library import MAX_BYTES, original
-from .panels import ANCHORS, ROLES
+from .panels import ANCHORS, ROLES, validate_plan
 
 FIELDS = {
     "role": {"type": "string", "enum": list(ROLES)},
@@ -34,6 +34,8 @@ input, be replaced or disappear. Then minimize UNIQUE TEXTURES by sharing artwor
 Use Photoshop paint order from back to front. Give each instance an anchor as a handoff hint. Use scene
 only for inseparable scenery. Draw architecture and an empty board together ONLY when they stay registered.
 Use board for moving playfield content, screen edges/corners or center for UI, parent for nested elements.
+Use one scene for a stationary frame, empty grid and scenery when there is no evidence of separate movement.
+Do not split a static environment into decorative depth layers. Verify the grid row and column count.
 Keep the HUD, top title, bottom bar, side panels and overlays independent from the scene even when stationary.
 Separate an empty HUD backing, individual currency, win, status and rule icons, labels and controls.
 Group related parts by anchor. Never bake any HUD, symbol, value, highlight or popup into the background.
@@ -45,6 +47,8 @@ Compare controls with their center glyphs hidden. For matching rims, fills, prop
 empty button plate. Place it with role button and reuseOf for every other instance, even across distant HUD
 regions. Add each glyph and changing indicator as its own transparent icon with anchor parent. Give each
 button and its overlays a separate groupPath and list the plate first. Reuse matching glyphs independently.
+Check round ends of compound controls too. A value field, shared round plate, chip glyph and live value can
+form one control. Place its empty field behind the plate. Anchor its field, glyph and label to parent.
 Keep genuinely different rims and pressed states distinct. Do not split inseparable single-use artwork.
 Set groupPath to a list of short Chinese folder names from outermost to innermost. Keep each group contiguous.
 Use [] for the base and ungrouped layers. Group a button with its own label, or a meter with its value and icon.
@@ -52,6 +56,10 @@ For every repeat of the same artwork set reuseOf to its earlier, unique, origina
 scale, with a different live label or as a miniature HUD icon of the same board illustration (e.g. SCATTER).
 Keep each position and proportional size. Never chain copies or reuse different states. Use an empty reuseOf
 for other parts. Check the inventory across screen regions, including the instruction strip and board.
+reuseOf is for PNG art only. Every label has its own text and an empty reuseOf even if its words repeat.
+Keep inseparable decorative lettering inside its illustrated symbol. Separate captions and changing values.
+Use identical integer dimensions at equal scale. For a scaled copy, compute its height from the original
+width-to-height ratio. A cropped edge is not a smaller or differently proportioned design.
 {alpha}
 Use these exact source pixels even if the preview is scaled. Coordinates start at the top left. Give integer x,y,w,h
 for each entire painted silhouette including its inferred hidden portions. Overlap is expected. A full backdrop
@@ -69,6 +77,37 @@ trace source pixels, or return a screenshot, sheet, diagram or code. Omit live t
 {background} Match the width-to-height ratio of the component itself. Request the best available native resolution.
 Use only the image generation tool. Return a short
 success or failure statement. Do not use a shell, read files, or postprocess the image."""
+
+
+def _fit_repeat(part, owner):
+    """Only correct a model estimate within two pixels and six percent of the declared original."""
+    w, h = part["w"], part["h"]
+    ow, oh = owner["w"], owner["h"]
+    if min(w, h, ow, oh) <= 0:
+        return part
+    drift = w * oh - h * ow
+    if abs(drift) <= max(w, h, ow, oh) or abs(drift) > max(w * oh, h * ow) * .06:
+        return part
+    # Fit inside the estimated rectangle, keeping the center within half a pixel.
+    nw, nh = (round(h * ow / oh), h) if drift > 0 else (w, round(w * oh / ow))
+    if w - nw > 2 or h - nh > 2:
+        return part
+    return dict(part, w=nw, h=nh, x=part["x"] + (w-nw)//2, y=part["y"] + (h-nh)//2)
+
+
+def align_repeats(parts):
+    aligned = []
+    for part in parts:
+        name = part.get("reuseOf")
+        matches = [p for p in aligned if p["name"] == name] if name else []
+        if len(matches) == 1 and not matches[0].get("reuseOf"):
+            owner = matches[0]
+            if part.get("role") == owner.get("role") == "label" and part.get("text") == owner.get("text"):
+                part = dict(part, reuseOf="")
+            elif part.get("role") != "label":
+                part = _fit_repeat(part, owner)
+        aligned.append(part)
+    return aligned
 
 
 def image_prompt(panel, part):
@@ -136,16 +175,29 @@ class Codex:
             events = [json.loads(line) for line in result.stdout.splitlines() if line.strip()]
             return generated_bytes(events, self.home)
 
-    def analyze(self, data, panel):
+    def analyze(self, data, panel, *, record=None):
         image, extension = original(data)
         box = image.getchannel("A").getbbox()
         if box is None:
             raise ValueError("整张 UI 都是透明的，请检查原图")
         floating = box != (0, 0, image.width, image.height)
         alpha = f"The painted bounds are {box}. Outer empty pixels are transparent. Never invent a background." if floating else ""
-        plan = self.execute(data, panel, ANALYZE.format(**panel, alpha=alpha), True)
+        prompt = ANALYZE.format(**panel, alpha=alpha)
+        raw = self.execute(data, panel, prompt, True)
+        if not isinstance(raw, list) or not 1 <= len(raw) <= 256 or any(
+                not isinstance(part, dict) or part.keys() - FIELDS.keys() for part in raw):
+            raise ValueError("识别清单含无效字段或组件数量超限")
+        plan = raw
         if floating:
-            plan = [part for part in plan if part["role"] != "background"]
+            plan = [part for part in plan if part.get("role") != "background"]
+        if any(not isinstance(part.get("name"), str) or any(type(part.get(k)) is not int
+               for k in ("x", "y", "w", "h")) for part in plan):
+            raise ValueError("识别清单缺少组件名称或像素坐标")
+        plan = align_repeats(plan)
+        if record is not None:
+            json.dump(dict(sourceSha256=panel["sha"], prompt=prompt, proposed=raw, parts=plan),
+                      record, ensure_ascii=False, indent=2)
+        validate_plan(plan, panel["width"], panel["height"])
         return plan
 
     def generate(self, data, panel, part):

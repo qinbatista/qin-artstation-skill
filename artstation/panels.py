@@ -313,8 +313,8 @@ def _plan_rows(library, panel, plan, *, allow_generation=False, import_png=None)
 def rebuild(library, key, request, *, folder=None):
     """Publish a source-bound offline layout or restore the preceding layout. PNGs never change."""
     panel = get(library, key)
-    if panel["state"] != "ready" or panel["document"]:
-        raise ValueError("只能重新拆分已完成的生成面板")
+    if panel["state"] not in ("draft", "ready") or panel["document"]:
+        raise ValueError("只能重排空白或已完成的生成面板")
     if not isinstance(request, dict) or set(request) not in (
             {"revision", "sourceSha256", "parts"}, {"revision", "sourceSha256", "restore"}):
         raise ValueError("请提供原图摘要、版本和完整组件清单或恢复操作")
@@ -350,7 +350,7 @@ def _publish_layout(library, panel, request, rows):
     with library.connect(True) as db:
         current = one(db, "SELECT sha,state FROM ui_panels WHERE id=?", (key,))
         old = db.execute("SELECT revision,data FROM ui_layouts WHERE panel=?", (key,)).fetchone()
-        if (current["state"] != "ready" or current["sha"] != panel["sha"]
+        if (current["state"] != panel["state"] or current["sha"] != panel["sha"]
                 or (old["revision"] if old else 0) != panel["revision"]):
             raise ValueError("原图或布局已更新，请重新核对")
         data = json.loads(old["data"]) if old else {}
@@ -359,6 +359,8 @@ def _publish_layout(library, panel, request, rows):
                 raise ValueError("没有可恢复的拆图版本")
             previous = data["beforeRebuild"]
             data, rows = previous["layout"], previous["rows"]
+        elif panel["state"] == "draft":
+            db.execute("UPDATE ui_panels SET state='ready' WHERE id=?", (key,))
         else:
             # Keep the complete original plan, including hidden backdrop members and control offsets.
             previous = db.execute("SELECT id,seq,spec,art FROM ui_parts WHERE panel=? ORDER BY seq", (key,))

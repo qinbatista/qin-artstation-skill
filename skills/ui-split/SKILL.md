@@ -1,6 +1,6 @@
 ---
 name: ui-split
-description: Reconstruct a complete game UI with Codex, inspect independent generated components at source coordinates and hand off native PNGs, UXML, USS and a placement manifest to a Unity UI Toolkit project.
+description: Split or re-split game screens into reusable PNGs and responsive control groups, check independent recognition and exact offline PSD replay, and prepare Unity UI Toolkit handoffs.
 ---
 
 # UI 拆图
@@ -10,6 +10,25 @@ description: Reconstruct a complete game UI with Codex, inspect independent gene
 在[项目环境](../../README.md)中使用同一个资料库。打开「UI 拆图」，用底部的「＋」添加一张或多张完整界面，也可以在参考图、生成图上选择「拆图」。每张图独立成一个面板，点名称或标题栏空白处一起折叠原图与组件。悬停名称可查看原始文件名。点击右侧的「PANEL ID」只复制面板 ID。
 
 收到 `/panels#PANEL_ID` 链接时，按面板 ID 执行 `station.py panel PANEL_ID` 读取原图路径、尺寸、摘要和当前进度。`/#STYLE_ID` 属于[画风集合](../artstation/SKILL.md)。命令行用 `station.py panel-add FILE` 添加，用 `station.py panels` 查看列表。同名图片按 ID 区分，文件名仅作数据。先确认图像方向、透明区域与实际内容。
+
+## Re-split a screen and check repeatability
+
+Start here for repeat requests, reuse audits or a proposed change to a finished panel. Keep the last verified archive until its replacement passes. Use the same library throughout. Run each command below with the project Python and `station.py`.
+
+1. **Identify the baseline.** Read `panel ID` for each screen. Record its source digest, revision, dimensions and visible controls. Save a complete baseline with `panel-pack ID [ID ...]`. Keep local-only screens out of model requests and replace sensitive values with placeholders in review notes.
+2. **Test recognition separately.** With authorization to send a full original, run `panel-plan ID --record RUN/analysis.json > RUN/plan.json` using new paths in a disposable run. This reads the full original without the earlier plan, starts no image jobs and leaves the panel untouched. Repeat with distinct paths when testing stability. Keep the exact prompt, proposed parts and aligned parts. Compare by function, region and position. Layer counts or translated names alone cannot establish a match.
+3. **Review the differences before drawing.** Check the list below against the originals. If validation fails, inspect the recorded proposal and fix only confirmed errors. Use the returned source-bound plan for a draft with `panel-run ID --plan RUN/plan.json` only when generation is authorized. Reuse all verified PNGs and generate only missing designs. Keep the actual generation prompts, native digests and review decisions with the local handoff.
+4. **Rebuild and verify.** Once all art exists, `panel-rebuild ID PLAN` works offline on a draft or a completed panel. Recheck the current revision and source hash before publishing. Inspect the actual composite with the reference hidden, then run `panel-pack ID [ID ...]` and `panel-replay ZIP` on the returned collection. Replay first verifies the package, then uses a fresh temporary catalog, full sources and native PNGs to reproduce the layouts. It compares stacking, anchors, grouped controls, text, placement, each layer's pixels and the rendered composite. Replaying requires complete generated screens without manual additions. Use `panel-verify` for imported documents and partial work.
+5. **Report separate results.** Give the independent recognition differences, accepted corrections, newly generated files, distinct PNG bytes, image placements, label count and replay result. `psdBytesIdentical` additionally checks the PSD file bytes. A pixel match proves repeatability of the reviewed plan with its saved textures. Fresh inference can vary. On a discrepancy, keep the prior version and locate the first differing layer, source digest, font or texture.
+
+### Review before dispatch
+
+| Inspect | Decision |
+|---|---|
+| Fixed scene and grid | Keep inseparable surroundings and the empty fixed board together. Count every occupied cell, including partial symbols. Map each copy to its complete design. Check that the first assembly step has no gameplay symbols or HUD. |
+| HUD and popups | Test a wider screen, a narrow safe area, longer labels and a state change. Keep the backing, moving selection, icons, controls and live text independent. Resolve cut-off text and icons against another authorized full view. Never guess missing account data. |
+| Repeated controls | Compare the rim, fill, proportions and state with the glyph hidden. Reuse the empty plate at each matching position. Give each button a separate contiguous group. A compound value control can contain a backing, shared circle, chip and label in that order. Separate the switch track and moving thumb. Keep distinct primary rims separate. |
+| Shared files and behavior | A label owns its text even when repeated. Reserve `reuseOf` for images. Use one verified image across scales and screens when the design matches. Select the plate to check all placements, hide one glyph, then move its group in a disposable copy. Other controls must stay in place. Compare unique bytes across the entire pack, without summing the per-screen totals. |
 
 ## 识别与生成
 

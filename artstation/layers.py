@@ -101,7 +101,7 @@ def project(panel, layout):
                if sum(p["role"] == "button" for p in siblings) == 1
                and any(p["role"] == "icon" for p in siblings)
                and all(p["role"] == "button" or
-                       (p["role"] in ("icon", "label") and p.get("anchor") == "parent") for p in siblings)}
+                       (p["role"] in ("icon", "label", "panel") and p.get("anchor") == "parent") for p in siblings)}
     for part in parts.values():
         parent = part["parentId"]
         grouped = parent and parent not in frames and (panel["document"] or parent in buttons)
