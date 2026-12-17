@@ -23,6 +23,10 @@ STATIC = {
 
 
 class Server(ThreadingHTTPServer):
+    # A grid can open many loopback connections before the accept loop runs.
+    # Queue the burst while image_slots continues to limit concurrent decoding.
+    request_queue_size = 128
+
     def __init__(self, library, port):
         super().__init__(("127.0.0.1", port), Handler)
         self.library = library

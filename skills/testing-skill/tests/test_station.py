@@ -821,6 +821,23 @@ print(json.dumps(run('list')))
             for path in ("/app.js", "/gallery.js", "/common.js", "/panels.js", "/app.css", "/panels.css"):
                 self.assertTrue(get(path))
 
+    def test_thumbnail_burst_can_queue_before_the_server_accepts(self):
+        image = self.lib.add(self.style, fixture(), "grid.png")
+        server = self.enterContext(Server(self.lib, 0))
+        server.timeout = 2
+        clients = []
+        for _ in range(12):
+            client = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+            self.addCleanup(client.close)
+            client.request("GET", "/api/thumb/" + image["id"])
+            clients.append(client)
+        for _ in clients:
+            server.handle_request()
+        for client in clients:
+            response = client.getresponse()
+            self.assertEqual(response.status, 200)
+            self.assertTrue(response.read().startswith(b"\x89PNG"))
+
     def test_loopback_api(self):
         with running(Server(self.lib, 0)) as port:
             http = HTTPConnection("127.0.0.1", port, timeout=3)
