@@ -1,6 +1,6 @@
 """Photoshop folder slots, document intake and revisioned placement in source pixels."""
 from collections import defaultdict
-from threading import Lock
+from contextlib import contextmanager
 import json
 import shutil
 import time
@@ -8,7 +8,13 @@ import time
 from . import photoshop as ps
 from .library import clean, one, original, uid
 
-_restore_lock = Lock()
+
+@contextmanager
+def writing_panel_files(library, key):
+    """Serialize the final writes with deletion, including exports from a separate CLI process."""
+    with library.connect(True) as db:
+        one(db, "SELECT id FROM ui_panels WHERE id=?", (key,))
+        yield
 
 
 def is_document(panel):
@@ -378,7 +384,7 @@ def import_document(library, raw, name):
 
 def restore_channels(library, panel, raw, missing):
     """Rebuild missing temporary channel files from a verified original, never from a flattened preview."""
-    with _restore_lock:
+    with writing_panel_files(library, panel["id"]):
         folder = library.roots["splits"] / panel["id"]
         if folder.is_symlink():
             raise ValueError("组件路径无效")

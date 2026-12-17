@@ -247,16 +247,17 @@ def handoff(library, key):
     fingerprint = sha256(files["manifest.json"] + files["Panel.uxml"] + files["Panel.uss"] + files["layers.json"]).hexdigest()[:12]
     root = library.roots["splits"]
     folder = root / key / f"Unity-{fingerprint}"
-    for name, data in files.items():
-        path = folder / name
-        if path.is_symlink() or not path.resolve().is_relative_to(root):
-            raise ValueError("交接路径无效")
-        path.parent.mkdir(parents=True, exist_ok=True)
-        if not path.exists():
-            with path.open("xb") as stream:
-                stream.write(data)
-        if path.read_bytes() != data:
-            raise ValueError("本地交接目录已被修改，请先移走该目录，已保留现有文件")
+    with layers.writing_panel_files(library, key):
+        for name, data in files.items():
+            path = folder / name
+            if path.is_symlink() or not path.resolve().is_relative_to(root):
+                raise ValueError("交接路径无效")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if not path.exists():
+                with path.open("xb") as stream:
+                    stream.write(data)
+            if path.read_bytes() != data:
+                raise ValueError("本地交接目录已被修改，请先移走该目录，已保留现有文件")
     source = panels.get(library, key, paths=True)["path"]
     return {"id": manifest["source"]["id"], "path": str(folder), "source": source}
 

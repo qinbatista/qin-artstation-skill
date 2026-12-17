@@ -6,6 +6,7 @@ from pathlib import Path
 import sqlite3
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import station
 from artstation import exchange, generation, layers, panels, toolkit
@@ -91,6 +92,39 @@ class PanelCleanupTests(unittest.TestCase):
             self.assertEqual(self.lib.read(item), data)
             self.assertNotEqual(panels.from_image(self.lib, item["id"])["id"], key)
         self.assertEqual(generation.history(self.lib, job), before)
+
+    def test_late_preview_and_exports_cannot_recreate_deleted_panel_files(self):
+        self.render()
+        raw = toolkit.photoshop(self.lib, self.key)
+        key = panels.add(self.lib, raw, "document.psd")["id"]
+        panel = panels.get(self.lib, key, paths=True)
+        channels = {p["layerId"]: p for p in panel["parts"]}
+        delete_panel(self.lib, key, self.confirm(key))
+        with self.assertRaises(LookupError):
+            layers.restore_channels(self.lib, panel, raw, channels)
+        self.assertFalse(Path(panel["path"]).exists())
+        self.assertFalse((self.lib.roots["splits"] / key).exists())
+
+        ready = toolkit.resources(self.lib, self.key)
+        delete_panel(self.lib, self.key, self.confirm(self.key))
+        with patch.object(toolkit, "resources", return_value=ready):
+            with self.assertRaises(LookupError):
+                toolkit.handoff(self.lib, self.key)
+            args = station.parser().parse_args(["--cache", str(self.root), "panel-export", self.key])
+            with self.assertRaises(LookupError):
+                station.main(args)
+        self.assertFalse(list(self.lib.roots["splits"].iterdir()))
+
+    def test_cannot_publish_a_plan_after_its_source_panel_disappeared(self):
+        part = self.render()["parts"][0]
+        other = panels.add(self.lib, fixture("blue"), "second.png")["id"]
+        panel = panels.get(self.lib, other)
+        link = dict(Renderer().analyze(None, None)[0], assetId=part["id"], assetSha256=part["sha"])
+        rows = panels._plan_rows(self.lib, panel, [link])
+        delete_panel(self.lib, self.key, self.confirm(self.key))
+        with self.assertRaisesRegex(ValueError, "共享素材"):
+            panels._publish_layout(self.lib, panel, {}, rows)
+        self.assertEqual(panels.get(self.lib, other), panel)
 
     def test_shared_native_survives_commit_failure_and_nested_layout_restore(self):
         panel = self.render()

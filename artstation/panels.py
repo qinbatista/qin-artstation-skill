@@ -345,6 +345,17 @@ def rebuild(library, key, request, *, folder=None):
     return {"id": key, "revision": panel["revision"] + 1}
 
 
+def _insert_plan(library, db, key, rows):
+    # A different panel may have been deleted since its artworks were selected.
+    # Recheck the links under the same write lock as the new placements.
+    for part_id, _, spec, art in rows:
+        if art and json.loads(art).get("assetPanel", key) != key:
+            if not asset_path(library, dict(panel=key, id=part_id, spec=spec, art=art)).is_file():
+                raise ValueError("共享素材已移除，请重新选择")
+    db.executemany("INSERT INTO ui_parts(panel,id,seq,spec,art) VALUES(?,?,?,?,?)",
+                   [(key, *row) for row in rows])
+
+
 def _publish_layout(library, panel, request, rows):
     key = panel["id"]
     with library.connect(True) as db:
@@ -366,8 +377,7 @@ def _publish_layout(library, panel, request, rows):
             previous = db.execute("SELECT id,seq,spec,art FROM ui_parts WHERE panel=? ORDER BY seq", (key,))
             data = {"beforeRebuild": {"layout": data, "rows": [tuple(row) for row in previous]}}
         db.execute("DELETE FROM ui_parts WHERE panel=?", (key,))
-        db.executemany("INSERT INTO ui_parts(panel,id,seq,spec,art) VALUES(?,?,?,?,?)",
-                       [(key, *row) for row in rows])
+        _insert_plan(library, db, key, rows)
         db.execute("INSERT OR REPLACE INTO ui_layouts VALUES(?,?,?)",
                    (key, panel["revision"] + 1, photoshop.canonical(data).decode()))
 
@@ -491,8 +501,7 @@ def process(library, key, token, renderer, *, workers=3, plan=None):
                 rows = [(uid(), i, photoshop.canonical(spec).decode(), None) for i, spec in enumerate(specs)]
             with library.connect(True) as db:
                 one(db, "SELECT id FROM ui_panels WHERE id=? AND run=?", (key, token))
-                db.executemany("INSERT INTO ui_parts(panel,id,seq,spec,art) VALUES(?,?,?,?,?)",
-                               [(key, *row) for row in rows])
+                _insert_plan(library, db, key, rows)
                 db.execute("UPDATE ui_panels SET state='generating' WHERE id=?", (key,))
             panel = get(library, key)
         generate_parts(library, panel, data, token, renderer, workers)

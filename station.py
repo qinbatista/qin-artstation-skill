@@ -129,11 +129,13 @@ def main(args):
             return replay.check(library, args.archive)
         case "panel-export":
             data = toolkit.bundle(library, args.id)
-            path = library.roots["splits"] / (args.id + ".zip")
-            if path.exists():
-                path = path.with_name(f"{args.id}-{uid()}.zip")
-            with path.open("xb") as stream:
-                stream.write(data)
+            with layers.writing_panel_files(library, args.id):
+                path = library.roots["splits"] / (args.id + ".zip")
+                path.parent.mkdir(parents=True, exist_ok=True)
+                if path.exists():
+                    path = path.with_name(f"{args.id}-{uid()}.zip")
+                with path.open("xb") as stream:
+                    stream.write(data)
             return {"path": str(path)}
         case "split":
             from artstation import splitting
