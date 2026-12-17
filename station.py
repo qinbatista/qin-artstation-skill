@@ -40,6 +40,19 @@ def parser():
     sub.add_parser("panel-handoff").add_argument("id")
     sub.add_parser("panel-export").add_argument("id")
     sub.add_parser("panel-pack").add_argument("ids", nargs="+")
+    group = sub.add_parser("panel-atlas", help="Group existing originals, set split scope or inspect all shared art")
+    group.add_argument("id")
+    group.add_argument("add", nargs="*")
+    group.add_argument("--scope", choices=("auto", "screen", "popup"))
+    group.add_argument("--detach", action="store_true")
+    for action in ("atlas-plan", "atlas-run", "atlas-pack"):
+        atlas = sub.add_parser(action)
+        atlas.add_argument("id", help="Any member panel ID")
+        if action == "atlas-run":
+            inputs = atlas.add_mutually_exclusive_group()
+            inputs.add_argument("--plan", type=Path)
+            inputs.add_argument("--resume", action="store_true")
+            atlas.add_argument("--workers", type=int, choices=range(1, 7), default=3)
     sub.add_parser("panel-verify").add_argument("archive", type=Path)
     replay = sub.add_parser("panel-replay", help="Rebuild an archive in isolation and compare layers and pixels")
     replay.add_argument("archive", type=Path)
@@ -75,10 +88,30 @@ def main(args):
         # Keep the original CLI's job alias with resolved input paths.
         action = "recipe" if args.command == "job" else args.command
         return commands.run(library, action, {k: v for k, v in vars(args).items() if k not in ("command", "cache")})
-    if args.command.startswith("panel"):
+    if args.command.startswith(("panel", "atlas-")):
+        from artstation import atlas_split, atlases
         from artstation import exchange, layers, panels, photoshop, reviews, toolkit
         from artstation.codex_panel import Codex
     match args.command:
+        case "panel-atlas":
+            if args.detach and (args.add or args.scope):
+                raise ValueError("移出图集需单独操作")
+            if args.add or args.detach or args.scope:
+                with library.connect() as db:
+                    expected = atlases.group(db, args.id)
+                edits = dict(detach=True) if args.detach else dict(add=args.add, scope=args.scope or "auto")
+                atlases.change(library, args.id, dict(expected=expected, **edits))
+            return atlases.describe(library, args.id)
+        case "atlas-plan":
+            return atlas_split.plan(library, args.id, Codex(library.cache, library=library))
+        case "atlas-run":
+            recipe = json.loads(args.plan.read_bytes()) if args.plan else None
+            return atlas_split.run(library, args.id, Codex(library.cache, library=library), recipe,
+                                   workers=args.workers, resume=args.resume)
+        case "atlas-pack":
+            with library.connect() as db:
+                members = atlases.group(db, args.id)["members"]
+            return exchange.collection(library, [m["id"] for m in members])
         case "serve":
             from artstation.server import serve
             return serve(library, args.port)

@@ -40,7 +40,9 @@ Do not split a static environment into decorative depth layers. Verify the grid 
 Keep the HUD, top title, bottom bar, side panels and overlays independent from the scene even when stationary.
 Separate an empty HUD backing, individual currency, win, status and rule icons, labels and controls.
 Group related parts by anchor. Never bake any HUD, symbol, value, highlight or popup into the background.
-For a zoomed detail or popup, include even partly visible game symbols as whole assets behind the overlay.
+If the screen is a popup over an existing game, isolate ONLY the popup and its interactive children.
+Exclude the underlying scene, dimmer, board, HUD, and partly visible symbols behind the popup.
+Keep static decoration integral to the popup. Do not invent a full-screen backdrop for an overlay.
 Keep a popup's fixed decoration and empty cells on one panel. Separate its moving highlight and labels.
 Return 1 to 256 instances including labels, at most 64 distinct pieces of artwork. Exclude debug overlays.
 Map every occupied cell in row order. Identify the distinct symbol and button designs before listing positions.
@@ -148,7 +150,7 @@ class Codex:
         self.executable = shutil.which("codex")
         self.home = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex")).expanduser().resolve()
 
-    def execute(self, data, panel, prompt, planning):
+    def execute(self, data, panel, prompt, planning, *, additional=(), schema_override=None):
         if not self.executable:
             raise ValueError("未找到 Codex CLI，请安装并登录后重启画风库")
         with tempfile.TemporaryDirectory(prefix="temp-panel-", dir=self.cache) as work:
@@ -159,9 +161,13 @@ class Codex:
             args = [self.executable, "exec", "--ephemeral", "--ignore-user-config", "--skip-git-repo-check",
                     "--sandbox", "read-only", "--disable", "shell_tool", "-c", "project_doc_max_bytes=0",
                     "--json", "--color", "never", "-C", str(root), "-i", str(source)]
+            for index, (content, ext) in enumerate(additional, 2):
+                path = root / f"ui-{index}.{ext}"
+                path.write_bytes(content)
+                args.extend(["-i", str(path)])
             if planning:
                 schema = root / "schema.json"
-                schema.write_text(json.dumps(PLAN_SCHEMA), encoding="utf-8")
+                schema.write_text(json.dumps(schema_override or PLAN_SCHEMA), encoding="utf-8")
                 args.extend(["--disable", "image_generation", "--output-schema", str(schema), "-o", str(reply)])
             else:
                 args.extend(["--enable", "image_generation"])
@@ -173,7 +179,8 @@ class Codex:
             if result.returncode:
                 raise ValueError("Codex 执行失败，请检查 codex login status、网络与图像额度，核对输出后再继续")
             if planning:
-                return json.loads(reply.read_text(encoding="utf-8"))["parts"]
+                answer = json.loads(reply.read_text(encoding="utf-8"))
+                return answer if schema_override else answer["parts"]
             events = [json.loads(line) for line in result.stdout.splitlines() if line.strip()]
             return generated_bytes(events, self.home)
 

@@ -58,8 +58,10 @@ def from_image(library, image_id):
 
 
 def listing(library):
+    from .atlases import memberships
     with library.connect() as db:
-        return [dict(r) for r in db.execute("""
+        groups = memberships(db)
+        return [dict(r, **({"atlas": groups[r["id"]]} if r["id"] in groups else {})) for r in db.execute("""
             SELECT p.id, p.name, p.width, p.height, p.ext, p.sha, p.state, p.stop,
                    COALESCE((SELECT revision FROM ui_layouts WHERE panel=p.id),0) AS revision,
                    (SELECT count(*) FROM ui_parts WHERE panel=p.id) -
@@ -396,9 +398,14 @@ def _publish_layout(library, panel, request, rows):
         reviews.snapshot(db, key, "恢复上版" if request.get("restore") else "离线拆图")
 
 
-def claim(library, key, resume=False):
+def claim(library, key, resume=False, *, guard=None):
+    from . import atlases
     token = uid()
     with library.connect(True) as db:
+        if guard:
+            guard(db)
+        elif key in atlases.memberships(db) and not resume:
+            raise ValueError("请使用 atlas-run 联合拆图，避免重复生成")
         panel = one(db, "SELECT state FROM ui_panels WHERE id=?", (key,))
         allowed = ("failed", "paused") if resume else ("draft",)
         if panel["state"] not in allowed:

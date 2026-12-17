@@ -36,6 +36,8 @@ function placePopup(menu, button) {
 }
 
 const screens = new Map()
+const selectedStates = new Map()
+let standalone = []
 const picker = $('#pick')
 const list = $('#screens')
 const splitter = $('#splitter')
@@ -162,6 +164,7 @@ function createScreen(summary) {
   const hidden = new Set(), collapsed = new Set()
   let drag, moving = false, suppressClick = false
   let panel, selected, state = summary.state, autoFit = true, busy = false, revision = 0
+  let inventory, loadedStamp, barStamp
 
   find('.name').id = 'screen-' + id
   find('.name').textContent = stem.replace(/[-_]0\d+$/, '').trim() || stem
@@ -220,6 +223,98 @@ function createScreen(summary) {
     updateFoldAction()
   }
   const title = find('.screenTitle')
+  const atlasBar = find('.atlasBar'), files = find('.atlasFiles'), underlay = find('.underlay')
+  function switchState(key) {
+    if (busy || drag || moving || key === id) return
+    history.replaceState(null, '', '/panels#' + key)
+    refresh(key).catch(error => notify(error.message))
+  }
+  function drawStates() {
+    const peers = summary.peers || []
+    const stamp = JSON.stringify(summary.atlas || null)
+    if (stamp === barStamp) return
+    barStamp = stamp
+    underlay.hidden = true
+    underlay.removeAttribute('src')
+    atlasBar.hidden = peers.length < 2
+    find('.scope').hidden = find('.detach').hidden = atlasBar.hidden
+    const label = atlasBar.hidden ? '删除集合' : '删除此状态'
+    find('.deleteLabel').textContent = label
+    dialog.setAttribute('aria-label', label)
+    dialog.querySelector('h2').textContent = label + '？'
+    if (atlasBar.hidden) return atlasBar.replaceChildren()
+    const popup = peers.find(p => p.id === id).scope === 'popup'
+    find('.scope').textContent = popup ? '恢复自动识别' : '只拆弹窗'
+    const base = peers[0]
+    const canOverlay = base.id !== id && base.width === width && base.height === height
+    atlasBar.innerHTML = peers.map(p => `<button data-state="${p.id}" aria-pressed="${p.id === id}"
+      title="${esc(p.name)}"><img alt="" src="/api/panelthumb/${p.id}"><span>${esc(p.name.replace(/\.[^.]+$/, ''))}${p.scope === 'popup' && !p.name.includes('弹窗') ? ' · 弹窗' : ''}</span></button>`).join('') +
+      `<button data-add aria-label="叠加状态" title="叠加状态">${icon('plus')}</button>` +
+      (canOverlay ? '<button class="overlayToggle" aria-pressed="false" title="首张原图仅在预览时叠底">叠底</button>' : '')
+  }
+  atlasBar.onclick = event => {
+    const target = event.target.closest('button')
+    if (!target) return
+    if (target.dataset.state) return switchState(target.dataset.state)
+    if (target.hasAttribute('data-add')) return files.click()
+    if (underlay.hidden) {
+      underlay.src = '/api/source/' + summary.peers[0].id
+      if (steps.length) { showingLayers = true; limit = null; display() }
+    }
+    underlay.hidden = !underlay.hidden
+    target.setAttribute('aria-pressed', !underlay.hidden)
+  }
+  async function changeAtlas(edits, uploads = []) {
+    if (panelMenu.matches(':popover-open')) panelMenu.hidePopover()
+    if (moving || busy || drag || active(state)) return notify('请等当前操作完成')
+    busy = true
+    const expected = summary.atlas || {id, members:[{id, scope:'auto'}]}
+    try {
+      for (const file of uploads) edits.add.push((await uploadSource(file)).id)
+      await request('atlas/' + id, {expected, ...edits})
+      history.replaceState(null, '', '/panels#' + id)
+    } catch (error) { notify(error.message) }
+    finally { busy = false; await refresh(id) }
+  }
+  files.onchange = () => {
+    const batch = Array.from(files.files)
+    files.value = ''
+    if (batch.length) changeAtlas({add:[]}, batch)
+  }
+  let dropTarget
+  thumbnail.onpointerdown = event => {
+    if (event.button || summary.atlas || active(state)) return
+    thumbnail.setPointerCapture(event.pointerId)
+  }
+  thumbnail.onpointermove = event => {
+    if (!thumbnail.hasPointerCapture(event.pointerId)) return
+    const hit = document.elementFromPoint(event.clientX, event.clientY)?.closest('.screenTitle')
+    dropTarget?.classList.remove('stackTarget')
+    dropTarget = hit !== title ? hit : null
+    dropTarget?.classList.add('stackTarget')
+  }
+  thumbnail.onpointerup = event => {
+    if (dropTarget && thumbnail.hasPointerCapture(event.pointerId)) {
+      dropTarget.dispatchEvent(new CustomEvent('stack-panel', {detail:id}))
+      fold.addEventListener('click', click => click.stopImmediatePropagation(), {once:true, capture:true})
+    }
+  }
+  thumbnail.onlostpointercapture = () => { dropTarget?.classList.remove('stackTarget'); dropTarget = null }
+  title.addEventListener('stack-panel', event => changeAtlas({add:[event.detail]}))
+  title.ondragover = event => {
+    if (!event.dataTransfer.types.includes('Files')) return
+    event.preventDefault()
+    event.stopPropagation()
+    title.classList.add('stackTarget')
+  }
+  title.ondragleave = event => { if (!title.contains(event.relatedTarget)) title.classList.remove('stackTarget') }
+  title.ondrop = event => {
+    event.preventDefault()
+    event.stopPropagation()
+    title.classList.remove('stackTarget')
+    splitter.classList.remove('over')
+    if (event.dataTransfer.files.length) changeAtlas({add:[]}, Array.from(event.dataTransfer.files))
+  }
   title.onclick = event => {
     if (!event.target.closest('button')) fold.click()
   }
@@ -234,6 +329,7 @@ function createScreen(summary) {
     const x = pointer ? event.clientX : rect.left + 12
     const y = pointer ? event.clientY : rect.bottom
     fold.focus({preventScroll:true})
+    find('.chooseState').hidden = !standalone.some(row => row.id !== id)
     panelMenu.showPopover()
     panelMenu.style.left = Math.max(8, Math.min(x, innerWidth - panelMenu.offsetWidth - 8)) + 'px'
     panelMenu.style.top = Math.max(8, Math.min(y, innerHeight - panelMenu.offsetHeight - 8)) + 'px'
@@ -245,7 +341,23 @@ function createScreen(summary) {
   }
   cancel.onclick = () => dialog.close()
   dialog.oncancel = event => { if (confirm.disabled) event.preventDefault() }
-  find('.panelMenu button').onclick = () => {
+  find('.stack').onclick = () => { panelMenu.hidePopover(); files.click() }
+  find('.chooseState').onclick = () => {
+    panelMenu.hidePopover()
+    const picker = find('.choosePanel'), choices = find('.choices')
+    choices.innerHTML = standalone.filter(row => row.id !== id).map(row =>
+      `<button data-state="${row.id}"><img alt="" src="/api/panelthumb/${row.id}">${esc(row.name)}</button>`).join('')
+    choices.onclick = event => {
+      const button = event.target.closest('button')
+      if (!button) return
+      picker.close()
+      changeAtlas({add:[button.dataset.state]})
+    }
+    picker.showModal()
+  }
+  find('.scope').onclick = () => changeAtlas({scope:summary.peers.find(p => p.id === id).scope === 'popup' ? 'auto' : 'popup'})
+  find('.detach').onclick = () => changeAtlas({detach:true})
+  find('.panelMenu .delete').onclick = () => {
     panelMenu.hidePopover()
     // Freeze the displayed version. Polls may update the screen while the dialog is open.
     const requestBody = {confirm:true, sourceSha256:summary.sha, revision:summary.revision, state}
@@ -258,6 +370,7 @@ function createScreen(summary) {
         dialog.close()
         remove()
         screens.delete(id)
+        await refresh()
         notify('已删除')
       } catch (error) {
         dialog.close()
@@ -436,6 +549,15 @@ function createScreen(summary) {
       if (!materials.has(part.sha)) materials.set(part.sha, [])
       materials.get(part.sha).push(part)
     }
+    const shared = new Map()
+    if (inventory) {
+      const local = new Map(materials)
+      materials.clear()
+      for (const texture of inventory.materials) {
+        shared.set(texture.sha, texture)
+        materials.set(texture.sha, local.get(texture.sha) || [{...texture, foreign:texture.uses[0].panel}])
+      }
+    }
     const groups = Array.from(materials.values())
     const bytes = groups.reduce((sum, [part]) => sum + part.byteSize, 0)
     const totals = find('.materialSummary')
@@ -447,10 +569,13 @@ function createScreen(summary) {
     tray.innerHTML = groups.map(group => {
       const [part] = group
       const src = thumbnailUrl(part)
-      const name = esc(part.filename)
-      const title = `${name} · ${formatBytes(part.byteSize)}` + (group.length > 1 ? ` · 使用 ${group.length} 次` : '')
+      const texture = shared.get(part.sha) || part
+      const name = esc(texture.filename)
+      const uses = texture.uses?.length || group.length
+      const title = `${name} · ${formatBytes(part.byteSize)}` + (uses > 1 ? ` · 使用 ${uses} 次` : '') +
+        (part.foreign ? ' · 查看所属状态' : '')
       return `<div class="material">
-        <button class="asset" data-material="${part.sha}" title="${title}" aria-label="${name}">
+        <button class="asset${part.foreign ? ' otherState' : ''}" data-material="${part.sha}" title="${title}" aria-label="${name}">
           <img src="${src}" style="${thumbnailStyle(part)}" alt="" draggable="false" loading="lazy" decoding="async" fetchpriority="low">
         </button>
         <button class="assetMore" data-more="${part.sha}" popovertarget="${assetMenu.id}"
@@ -477,6 +602,7 @@ function createScreen(summary) {
     if (!button) return
     const group = materials.get(button.dataset.material || button.dataset.more)
     if (button.dataset.material) {
+      if (group[0].foreign) return switchState(group[0].foreign)
       if (showingLayers && groupSelected && group.some(p => p.id === selected)) select(null)
       else locate(group[0], true)
       return
@@ -755,12 +881,17 @@ function createScreen(summary) {
     const ticket = ++revision
     loading = true
     try {
-      const next = await request('panel/' + id)
+      const stamp = summary.stamp
+      const [next, shared] = await Promise.all([request('panel/' + id), summary.atlas && request('atlas/' + id)])
       if (ticket !== revision) return
-      const changed = panel?.revision !== next.revision || JSON.stringify(panel?.parts) !== JSON.stringify(next.parts)
+      if (stamp !== summary.stamp || shared?.id !== summary.atlas?.id) return
+      const changed = loadedStamp !== stamp || panel?.revision !== next.revision ||
+        JSON.stringify(panel?.parts) !== JSON.stringify(next.parts) || JSON.stringify(shared) !== JSON.stringify(inventory)
+      loadedStamp = stamp
+      inventory = shared
       if (!panel) for (const part of next.parts) if (!part.visible) hidden.add(part.id)
       panel = next
-      summary = {...next, total:next.parts.length}
+      summary = {...summary, ...next, total:next.parts.length}
       state = panel.state
       if (changed) drawParts()
       updateState()
@@ -774,11 +905,12 @@ function createScreen(summary) {
       source.src = '/api/source/' + id
       surface.hidden = false
     }
-    if (!panel || reveal || active(state) || panel.state !== state ||
+    if (!panel || reveal || loadedStamp !== summary.stamp || summary.peers?.some(p => active(p.state)) || active(state) || panel.state !== state ||
         panel.revision !== summary.revision || panel.parts.length !== summary.total) return load()
   }
   function sync(next, reveal) {
     summary = next
+    drawStates()
     // Reserve the layer column before the first details request can change the zoom.
     if (!panel) find('.inspector').hidden = !next.total && !active(next.state)
     if (reveal) {
@@ -802,7 +934,7 @@ function createScreen(summary) {
     setFoldOffset(0)
   }
   list.append(root)
-  return {sync, remove, setOpen}
+  return {sync, remove, setOpen, root}
 }
 
 export async function refresh(revealId) {
@@ -811,7 +943,21 @@ export async function refresh(revealId) {
   const data = await request('panels')
   if (token !== version || splitter.hidden) return
   running = data.panels.some(p => active(p.state))
-  const ids = new Set(data.panels.map(p => p.id))
+  standalone = data.panels.filter(p => !p.atlas && !active(p.state))
+  const byId = new Map(data.panels.map(p => [p.id, p]))
+  const rows = new Map()
+  for (const row of data.panels.reverse()) {
+    if (!row.atlas) { rows.set(row.id, row); continue }
+    const {id, members} = row.atlas
+    if (rows.has(id)) continue
+    const peers = members.map(m => ({...byId.get(m.id), scope:m.scope}))
+    const requested = revealId || location.hash.slice(1)
+    const current = peers.find(p => p.id === requested) || peers.find(p => p.id === selectedStates.get(id)) || peers[0]
+    selectedStates.set(id, current.id)
+    const stamp = JSON.stringify(peers.map(p => [p.id, p.scope, p.state, p.total, p.revision]))
+    rows.set(id, {...current, peers, stamp})
+  }
+  const ids = new Set(Array.from(rows.values(), row => row.id))
   for (const [id, screen] of screens) {
     if (!ids.has(id)) {
       screen.remove()
@@ -819,13 +965,24 @@ export async function refresh(revealId) {
     }
   }
   const updates = []
-  for (const row of data.panels.reverse()) {
+  let previous = null
+  for (const row of rows.values()) {
     if (!screens.has(row.id)) screens.set(row.id, createScreen(row))
-    updates.push(screens.get(row.id).sync(row, row.id === revealId))
+    const screen = screens.get(row.id)
+    const next = previous ? previous.nextElementSibling : list.firstElementChild
+    if (next !== screen.root) list.insertBefore(screen.root, next)
+    previous = screen.root
+    updates.push(screen.sync(row, row.id === revealId))
   }
   $('#addScreen').hidden = false
   updateFoldAction()
   await Promise.all(updates)
+}
+
+async function uploadSource(file) {
+  const limit = /\.ps[db]$/i.test(file.name) ? 160 : 32
+  if (file.size > limit*1024*1024) throw new Error('文件不能超过 '+limit+' MB')
+  return request('panel?name=' + encodeURIComponent(file.name), file)
 }
 
 export async function upload(files) {
@@ -834,9 +991,7 @@ export async function upload(files) {
   let last
   for (const file of batch) {
     try {
-      const limit = /\.ps[db]$/i.test(file.name) ? 160 : 32
-      if (file.size > limit*1024*1024) throw new Error('文件不能超过 '+limit+' MB')
-      last = await request('panel?name=' + encodeURIComponent(file.name), file)
+      last = await uploadSource(file)
     } catch (error) { notify(file.name + ' · ' + error.message) }
   }
   if (last && !splitter.hidden) location.hash = last.id

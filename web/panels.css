@@ -72,6 +72,23 @@ body:has(#splitter:not([hidden]) .screen) #toggleAll{display:flex}
 .psd:enabled:hover{background:#2a69a3;border-color:var(--accent)}
 .panelMenu{width:min(144px,100vw - 16px)}
 .panelMenu .delete:enabled:hover{background:#fc718328}
+.screenTitle.stackTarget{box-shadow:inset 0 0 0 2px var(--accent)}
+.screenThumb img{cursor:grab;touch-action:none}
+.screenThumb img:active{cursor:grabbing}
+.choosePanel{width:min(380px,94vw)}
+.choosePanel header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.choosePanel .choices{display:grid;gap:6px;max-height:55vh;overflow:auto}
+.choosePanel .choices button{justify-content:flex-start;overflow-wrap:anywhere;text-align:left}
+.choosePanel img{width:48px;height:36px;object-fit:contain}
+.board:has(.atlasBar:not([hidden])){grid-template-rows:auto minmax(0,1fr) auto}
+.atlasBar:not([hidden]){display:flex;align-items:center;gap:6px;overflow-x:auto;min-width:0;padding:7px 10px;background:#09162588}
+.atlasBar button{flex:none;padding:3px 6px;gap:6px;font-size:14px;height:36px;white-space:nowrap}
+.atlasBar button[aria-pressed=true]{border-color:var(--accent);background:#214c76;color:#fff}
+.atlasBar img{width:34px;height:28px;object-fit:contain}
+.atlasBar span{max-width:125px;overflow:hidden;text-overflow:ellipsis}
+.atlasBar .overlayToggle{margin-left:auto}
+.underlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.asset.otherState img{opacity:.48}
 .deletePanel{width:min(288px,94vw)}
 .deletePanel .confirm{background:#922d40;border-color:#c34d5c;color:white}
 .deletePanel .confirm:enabled:hover{background:#ae3043}

@@ -32,7 +32,7 @@
     <header class="panelHeader screenTitle">
       <h2><button class="fold" aria-expanded="true">
         <span class="screenThumb" aria-hidden="true">
-          <img alt="" loading="lazy" decoding="async" draggable="false">
+          <img alt="" loading="lazy" decoding="async" draggable="false" title="拖到另一个标题叠加，右键管理状态">
           <span data-icon="image" hidden></span>
         </span>
         <span class="name"></span>
@@ -43,9 +43,10 @@
     </header>
     <div class="screenBody">
       <section class="board" aria-label="UI 画布">
+        <div class="atlasBar" role="group" aria-label="图集状态" hidden></div>
         <div class="viewport" tabindex="0" aria-label="双击画布或按回车切换原始尺寸">
           <div class="surface" hidden>
-            <div class="sheet"><img class="source" decoding="async" alt="UI 原图"><div class="assembly"></div><div class="outlines"></div></div>
+            <div class="sheet"><img class="underlay" alt="" hidden><img class="source" decoding="async" alt="UI 原图"><div class="assembly"></div><div class="outlines"></div></div>
           </div>
           <p class="sourceError" hidden>原图不可用</p>
         </div>
@@ -81,9 +82,18 @@
       </section>
       <div class="menu assetMenu" popover></div>
     </div>
+    <input class="atlasFiles" type="file" accept="image/png,image/jpeg,image/webp,.psd,.psb" multiple hidden>
     <div class="menu panelMenu" popover>
-      <button class="delete" aria-haspopup="dialog"><span data-icon="trash"></span>删除集合</button>
+      <button class="stack"><span data-icon="plus"></span>叠加状态</button>
+      <button class="chooseState" hidden>叠加已有原图</button>
+      <button class="scope" hidden></button>
+      <button class="detach" hidden>移出图集</button>
+      <button class="delete" aria-haspopup="dialog"><span data-icon="trash"></span><span class="deleteLabel">删除集合</span></button>
     </div>
+    <dialog class="choosePanel" aria-label="叠加已有原图">
+      <form method="dialog"><header><strong>叠加已有原图</strong><button aria-label="关闭">×</button></header></form>
+      <div class="choices"></div>
+    </dialog>
     <dialog class="deletePanel" aria-label="删除集合">
       <h2>删除集合？</h2>
       <footer>

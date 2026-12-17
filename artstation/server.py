@@ -11,7 +11,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from PIL import Image
 
-from . import gallery, generation, layers, panels, photoshop, reviews, splitting, toolkit
+from . import atlases, gallery, generation, layers, panels, photoshop, reviews, splitting, toolkit
 from .codex_panel import Codex
 from .library import MAX_BYTES, ROOT, original
 
@@ -138,6 +138,8 @@ class Handler(BaseHTTPRequestHandler):
         match action:
             case "panels":
                 return self.json(dict(panels=panels.listing(library), codex=bool(self.server.renderer.executable)))
+            case "atlas":
+                return self.json(atlases.describe(library, key))
             case "panelhistory":
                 return self.json(reviews.history(library, key))
             case "panel":
@@ -207,6 +209,8 @@ class Handler(BaseHTTPRequestHandler):
                 task = self.server.panel_worker.submit(panels.process, library, key, token, self.server.renderer)
                 task.add_done_callback(lambda done: done.exception())
                 return {"id": key}
+            case "atlas":
+                return atlases.change(library, key, body)
             case "pausepanel":
                 return panels.pause(library, key)
             case "deletepanel":

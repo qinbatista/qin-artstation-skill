@@ -132,6 +132,8 @@ def delete_panel(library, key, request):
             if (request["sourceSha256"] != panel["sha"] or request["revision"] != panel["revision"]
                     or request["state"] != panel["state"]):
                 raise ValueError("面板已更新，请刷新后重新确认")
+            from .atlases import detach
+            detach(db, key)
             paths = list(_owned_paths(library, panel))
             _transfer_shared(library, db, key, undo)
             for path in paths:
