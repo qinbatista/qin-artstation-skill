@@ -16,6 +16,10 @@ function thumbnailStyle({native: [w, h], alpha: [left, top, right, bottom]}) {
   return `width:min(${fitX}cqw,${fitY}cqh,600cqw);translate:-${centerX}% -${centerY}%`
 }
 
+function thumbnailUrl(part) {
+  return (Math.max(...part.native) <= 256 ? '/api/part/' : '/api/partthumb/') + part.id
+}
+
 function position(node, rect) {
   Object.assign(node.style, {left:rect.x+'px', top:rect.y+'px', width:rect.w+'px', height:rect.h+'px'})
 }
@@ -183,31 +187,37 @@ function createScreen(summary) {
     find('.sourceError').hidden = false
   }
 
+  // Opening the list should only fetch details for canvases in or near the viewport.
+  let nearby = false, loading = false
+  const visibility = new IntersectionObserver(entries => {
+    nearby = entries.at(-1).isIntersecting
+    if (nearby) refreshContent()
+  }, {rootMargin:'300px 0px'})
+
   function expanded(open) {
     if (!open) {
+      visibility.disconnect()
+      nearby = false
       if (assetMenu.matches(':popover-open')) assetMenu.hidePopover()
       if (layerPopup.matches(':popover-open')) layerPopup.hidePopover()
     }
     fold.setAttribute('aria-expanded', open)
     body.inert = !open
-    if (open && !source.hasAttribute('src')) {
-      source.src = '/api/source/' + id
-      surface.hidden = false
-    }
+    if (open) visibility.observe(body)
     try { sessionStorage.setItem(foldKey, open ? 'open' : 'closed') }
     catch { /* Storage can be unavailable in private browsing. */ }
   }
   try { expanded(sessionStorage.getItem(foldKey) !== 'closed') }
   catch { expanded(true) }
-  function setOpen(open) {
+  function setOpen(open, animate = false) {
     if (open === !body.inert) return
+    root.classList.toggle('animateFold', animate)
     expanded(open)
-    if (open) load()
-    else if (location.hash === '#' + id) history.replaceState(null, '', '/panels')
+    if (!open && location.hash === '#' + id) history.replaceState(null, '', '/panels')
   }
   fold.onclick = () => {
     if (!body.inert) preserveFoldPosition()
-    setOpen(body.inert)
+    setOpen(body.inert, true)
     updateFoldAction()
   }
   const title = find('.screenTitle')
@@ -290,7 +300,9 @@ function createScreen(summary) {
       showingLayers ? `切换到 ${originalFormat} 原图` : `切换到 ${layerFormat} 图层`
     if (showingLayers) {
       for (let i = 0; i < total; i++) {
-        if (steps[i].hidden !== (i >= shown)) steps[i].hidden = i >= shown
+        const layer = steps[i]
+        if (i < shown && !layer.hasAttribute('src')) layer.src = layer.dataset.src
+        if (layer.hidden !== (i >= shown)) layer.hidden = i >= shown
       }
     }
     range.value = Math.max(1, shown)
@@ -359,7 +371,7 @@ function createScreen(summary) {
     const detail = label ? part.text : part.available ? part.native.join(' × ') :
       part.native ? '文件缺失' : '待生成，缩略图标出原图位置'
     const thumb = label ? `<span class="typeSample">${esc(part.text)}</span>` :
-      part.available ? `<img src="${images.get(part.id)?.getAttribute('src') || '/api/part/'+part.id}" alt="" loading="lazy">` :
+      part.available ? `<img src="${images.get(part.id)?.getAttribute('src') || thumbnailUrl(part)}" alt="" loading="lazy" decoding="async">` :
       `<canvas data-map="${index}"></canvas>`
     return `<div class="row ${muted ? 'muted' : ''}" style="--depth:${depth}" data-kind="${part.role}">
       <button data-toggle="${part.id}" ${images.has(part.id)?'':'disabled'} aria-label="${muted?'显示':'隐藏'}${esc(filename)}" class="plain square">${icon(muted?'hidden':'visible')}</button>
@@ -435,9 +447,7 @@ function createScreen(summary) {
     const scroll = tray.scrollTop
     tray.innerHTML = groups.map(group => {
       const [part] = group
-      // Imported channels are already loaded at their native size by the canvas.
-      const native = (panel.document && !part.addition) || Math.max(...part.native) <= 256
-      const src = (native ? '/api/part/' : '/api/partthumb/') + part.id
+      const src = thumbnailUrl(part)
       const name = esc(part.filename)
       const title = `${name} · ${formatBytes(part.byteSize)}` + (group.length > 1 ? ` · 使用 ${group.length} 次` : '')
       return `<div class="material">
@@ -503,7 +513,9 @@ function createScreen(summary) {
       const key = part.sha ? `${part.sha}-${frame.w}-${frame.h}` : part.id
       const native = part.native?.[0] === frame.w && part.native[1] === frame.h
       if (!sources.has(key)) sources.set(key, (native ? '/api/part/' : '/api/previewlayer/') + part.id)
-      el.src = sources.get(key)
+      // Hidden <img> elements still download. Assign src only when display() reveals this step.
+      el.dataset.src = sources.get(key)
+      el.decoding = 'async'
       el.alt = part.name
       el.dataset.id = part.id
       el.hidden = hidden.has(part.id)
@@ -742,18 +754,29 @@ function createScreen(summary) {
 
   async function load() {
     const ticket = ++revision
+    loading = true
     try {
       const next = await request('panel/' + id)
       if (ticket !== revision) return
       const changed = panel?.revision !== next.revision || JSON.stringify(panel?.parts) !== JSON.stringify(next.parts)
       if (!panel) for (const part of next.parts) if (!part.visible) hidden.add(part.id)
-      panel = summary = next
+      panel = next
+      summary = {...next, total:next.parts.length}
       state = panel.state
       if (changed) drawParts()
       updateState()
     } catch (error) {
       if (ticket === revision) notify(name + ' · ' + error.message)
+    } finally { if (ticket === revision) loading = false }
+  }
+  function refreshContent(reveal = false) {
+    if (!nearby || splitter.hidden || body.inert || drag || moving || loading) return
+    if (!source.hasAttribute('src')) {
+      source.src = '/api/source/' + id
+      surface.hidden = false
     }
+    if (!panel || reveal || active(state) || panel.state !== state ||
+        panel.revision !== summary.revision || panel.parts.length !== summary.total) return load()
   }
   function sync(next, reveal) {
     summary = next
@@ -764,13 +787,12 @@ function createScreen(summary) {
       root.scrollIntoView({block:'nearest'})
     }
     state = next.state
-    if (body.inert || drag || moving) return
-    if (!panel || reveal || active(next.state) || panel.state !== next.state || panel.revision !== next.revision || panel.parts.length !== next.total) return load()
-    updateState()
+    return refreshContent(reveal)
   }
   function remove() {
     revision++
     observer.disconnect()
+    visibility.disconnect()
     if (location.pathname === '/panels' && location.hash === '#' + id) history.replaceState(null, '', '/panels')
     try { sessionStorage.removeItem(foldKey) } catch { /* Storage can be unavailable. */ }
     const neighbor = root.nextElementSibling || root.previousElementSibling

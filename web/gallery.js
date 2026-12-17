@@ -244,7 +244,7 @@ export function mountGallery(host, adapter) {
     const disabled = !item.active ? '<small class="badge">已停用</small>' : ''
     const ratio = `${item.width || 16}/${item.height || 9}`
     const thumb = item.available ? `<button class="thumb" style="--ratio:${ratio}" data-view="${item.id}" data-job="${item.job || ''}" title="${item.inputs ? '' : esc(item.name)}" aria-label="预览 ${esc(item.name)}">
-      <img alt="${esc(item.name)}" src="${esc(item.preview || '/api/thumb/' + item.id)}" loading="lazy">${disabled}</button>`
+      <img alt="${esc(item.name)}" src="${esc(item.preview || '/api/thumb/' + item.id)}" loading="lazy" decoding="async">${disabled}</button>`
       : `<div class="missing thumb" style="--ratio:${ratio}">文件已清理<small>${esc(item.name)}</small></div>`
     const actions = generated ? resultActions(item) : item.available
       ? `<button data-split="${item.id}" class="square" title="拆图" aria-label="拆图 ${esc(item.name)}">${icon('split')}</button>` : ''

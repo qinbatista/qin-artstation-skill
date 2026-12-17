@@ -31,32 +31,21 @@
 body,h1,h2,p,button{margin:0}
 body{min-height:100dvh;isolation:isolate}
 
-/* The light stays behind the workspace and never tints the images. */
-html::before,body::before,body::after{content:"";position:fixed;pointer-events:none;z-index:-1}
-html::before{inset:0;background:radial-gradient(ellipse at 50% 0,#121722,#07090f 72%)}
+/* One static background avoids compositing moving, blurred layers behind the artwork. */
 body::before {
-  inset:-22%;
-  background:
-    radial-gradient(ellipse at 18% 22%,#00b7ff44,transparent 37%),
-    radial-gradient(ellipse at 22% 85%,#00f0cb29,transparent 35%),
-    radial-gradient(ellipse at 85% 23%,#ff289c39,transparent 38%),
-    radial-gradient(ellipse at 70% 80%,#713eff41,transparent 43%);
-  animation:drift 14s ease-in-out infinite alternate;
-}
-body::after {
-  inset:-25%;
+  content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;
   background:
     linear-gradient(118deg,transparent 28%,#00d9ff23 35%,#6961ff19 41%,transparent 49% 56%,#ff37b41e 64%,transparent 77%),
     radial-gradient(ellipse at 42% 87%,#af36ff34,transparent 37%),
-    radial-gradient(ellipse at 64% 53%,#3a7fff19,transparent 40%);
-  filter:blur(24px);
-  animation:drift 10s ease-in-out -4s infinite alternate-reverse;
+    radial-gradient(ellipse at 64% 53%,#3a7fff19,transparent 40%),
+    radial-gradient(ellipse at 18% 22%,#00b7ff44,transparent 37%),
+    radial-gradient(ellipse at 22% 85%,#00f0cb29,transparent 35%),
+    radial-gradient(ellipse at 85% 23%,#ff289c39,transparent 38%),
+    radial-gradient(ellipse at 70% 80%,#713eff41,transparent 43%),
+    radial-gradient(ellipse at 50% 0,#121722,#07090f 72%);
+  background-position:center;
+  background-size:145% 145%;
 }
-@keyframes drift {
-  from{transform:translate3d(-6%,-5%,0) scale(1.04);opacity:.78}
-  to{transform:translate3d(7%,5%,0) scale(1.09);opacity:1}
-}
-@media(prefers-reduced-motion:reduce){body::before,body::after{animation:none}}
 @media(prefers-contrast:more){:root{--glass:#0d1118f5;--deep:#0d1118;--line:#e1efff73;--dim:#dae7f6}}
 dialog {
   background:var(--glass);

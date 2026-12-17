@@ -32,7 +32,7 @@ async function poll(revealId) {
     if (active === splitView) notify(error.message)
     else $('#offline').hidden = false
   } finally {
-    if (ticket === cycle) pollTimer = setTimeout(poll, active === splitView ? splitter.pollDelay() : 3000)
+    if (ticket === cycle && !document.hidden) pollTimer = setTimeout(poll, active === splitView ? splitter.pollDelay() : 3000)
   }
 }
 
@@ -70,4 +70,8 @@ for (const tab of tabs) {
 }
 history.scrollRestoration = 'manual'
 window.addEventListener('popstate', showWorkspace)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) clearTimeout(pollTimer)
+  else poll()
+})
 showWorkspace()

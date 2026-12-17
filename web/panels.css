@@ -37,9 +37,9 @@ body:has(#splitter:not([hidden]) .screen) #toggleAll{display:flex}
 .screen:has(>.screenBody[inert]){grid-template-rows:max-content minmax(0,0fr);--fold-time:200ms}
 .screenBody[inert]{visibility:hidden;opacity:0}
 @media(prefers-reduced-motion:no-preference){
-  .screen{transition:grid-template-rows var(--fold-time) cubic-bezier(.22,.72,.25,1)}
+  .screen.animateFold{transition:grid-template-rows var(--fold-time) cubic-bezier(.22,.72,.25,1)}
   .screen:has(>.screenBody[inert]){transition-timing-function:cubic-bezier(.4,0,.25,1)}
-  .screenBody{transition:opacity 180ms ease-out,visibility var(--fold-time)}
+  .animateFold>.screenBody{transition:opacity 180ms ease-out,visibility var(--fold-time)}
   .screenBody[inert]{transition-timing-function:ease-in}
 }
 .panelHeader.screenTitle{grid-template-columns:minmax(0,1fr) auto auto auto}
