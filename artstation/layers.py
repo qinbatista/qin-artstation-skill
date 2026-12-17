@@ -86,15 +86,26 @@ def project(panel, layout):
     # contain independent controls, while siblings in a button move together.
     frames = {r["id"] for r in rows if r.get("bounds") and
               r["bounds"]["width"] >= panel["width"]*.95 and r["bounds"]["height"] >= panel["height"]*.95}
+    groups = defaultdict(list)
     for part in parts.values():
+        if part["parentId"]:
+            groups[part["parentId"]].append(part)
         if part["role"] == "background":
             parent = part["parentId"]
             while parent:
                 frames.add(parent)
                 parent = parents[parent]["parentId"]
+    # In generated layouts, bind only a single button and its own overlays.
+    # A toolbar, a shared PNG or a coincident rectangle is not a control.
+    buttons = {parent for parent, siblings in groups.items()
+               if sum(p["role"] == "button" for p in siblings) == 1
+               and any(p["role"] == "icon" for p in siblings)
+               and all(p["role"] == "button" or
+                       (p["role"] in ("icon", "label") and p.get("anchor") == "parent") for p in siblings)}
     for part in parts.values():
         parent = part["parentId"]
-        part["controlId"] = parent if panel["document"] and parent and parent not in frames else part["layerId"]
+        grouped = parent and parent not in frames and (panel["document"] or parent in buttons)
+        part["controlId"] = parent if grouped else part["layerId"]
         if part["role"] == "background" or not part["visible"] or panel["compositeOnly"]:
             part["controlId"] = ""
 
@@ -385,7 +396,10 @@ def restore_channels(library, panel, raw, missing):
                     continue
                 with path.open("xb") as stream:
                     stream.write(data)
-            item["available"] = ps.digest(path.read_bytes()) == item["sha"]
+            data = path.read_bytes()
+            item["available"] = ps.digest(data) == item["sha"]
+            if item["available"]:
+                item["byteSize"] = len(data)
 
 
 def edited_document(raw, panel, read_image):

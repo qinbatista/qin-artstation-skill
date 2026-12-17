@@ -120,7 +120,7 @@ def reference(raw):
     return png(merged.convert("RGBA"))
 
 
-def native(folder, item):
+def native_bytes(folder, item):
     name = item.get("nativePng")
     if not isinstance(name, str) or not name or "\\" in name or ":" in name:
         raise ValueError("请使用相对 PNG 路径")
@@ -137,7 +137,11 @@ def native(folder, item):
     raw = path.read_bytes()
     if digest(raw) != item.get("nativeSha256"):
         raise ValueError("补图 SHA-256 不匹配")
-    image, ext = original(raw)
+    return raw
+
+
+def native(folder, item):
+    image, ext = original(native_bytes(folder, item))
     if ext != "png" or not image.getchannel("A").getbbox():
         raise ValueError("补图需要非空 PNG")
     return image

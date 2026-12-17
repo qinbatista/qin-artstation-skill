@@ -1,5 +1,6 @@
 """UI decomposition tests use a deterministic renderer and a disposable library."""
 from http.client import HTTPConnection
+from hashlib import sha256
 from io import BytesIO
 import json
 import os
@@ -211,6 +212,10 @@ class PanelTests(unittest.TestCase):
         self.execute()
         panel = panels.get(self.lib, self.key, paths=True)
         Path(panel["parts"][1]["path"]).unlink()
+        parts = panels.get(self.lib, self.key)["parts"]
+        self.assertEqual(parts[0]["byteSize"], len(self.renderer.assets[0]))
+        self.assertNotIn("byteSize", parts[1])
+        self.assertNotIn("byteSize", parts[2])
         document = PSDImage.open(BytesIO(toolkit.photoshop(self.lib, self.key)))
         self.assertEqual(document[2].name, "[文件缺失] 按钮.png")
         self.assertEqual(document[2].bbox, (9, 4, 54, 34))
@@ -387,6 +392,61 @@ class PanelTests(unittest.TestCase):
         self.assertEqual(panels.asset_bytes(self.lib, rebuilt["parts"][0]["id"]), self.renderer.assets[1])
         panels.rebuild(self.lib, self.key, dict(stamp, revision=1, restore=True))
         self.assertEqual(panels.get(self.lib, self.key, paths=True), dict(before, revision=2))
+
+    def test_button_plates_share_bytes_but_move_only_with_their_own_icons(self):
+        self.execute()
+        initial = panels.get(self.lib, self.key)
+        raw = [component(color) for color in ("brown", "white", "gold")]
+
+        def png(i):
+            name = f"{i}.png"
+            (self.root / name).write_bytes(raw[i])
+            return dict(nativePng=name, nativeSha256=sha256(raw[i]).hexdigest())
+
+        plate = dict(name="底座", role="button", description="plate", groupPath=["设置"], x=2, y=3, w=20, h=20)
+        glyph = dict(name="齿轮", role="icon", description="glyph", groupPath=["设置"], x=7, y=8, w=10, h=10)
+        plan = [dict(plate, **png(0)), dict(glyph, **png(1)),
+                dict(plate, groupPath=["加速"], name="加速底座", x=30, reuseOf="底座"),
+                dict(glyph, groupPath=["加速"], name="闪电", x=35, **png(2))]
+        request = dict(sourceSha256=initial["sha"], revision=0, parts=plan)
+        command = self.root / "buttons.json"
+        command.write_text(json.dumps(request))
+        station.main(station.parser().parse_args(["--cache", str(self.root), "panel-rebuild", self.key, str(command)]))
+        panel = panels.get(self.lib, self.key, paths=True)
+        a, gear, b, bolt = panel["parts"]
+        self.assertEqual(a["path"], b["path"])
+        self.assertEqual([a["controlId"], b["controlId"]], [gear["controlId"], bolt["controlId"]])
+        self.assertNotEqual(a["controlId"], b["controlId"])
+        self.assertEqual([p["byteSize"] for p in panel["parts"]], [len(raw[i]) for i in (0, 1, 0, 2)])
+        self.assertEqual([panels.asset_bytes(self.lib, p["id"]) for p in panel["parts"]], [raw[i] for i in (0, 1, 0, 2)])
+        _, files = toolkit.resources(self.lib, self.key)
+        self.assertEqual(sum(len(v) for k, v in files.items() if k.startswith("Images/")), sum(map(len, raw)))
+        layers.save(self.lib, panel, dict(sourceSha256=initial["sha"], revision=1, move=dict(id=bolt["id"], x=38, y=10)))
+        moved = panels.get(self.lib, self.key)["parts"]
+        self.assertEqual([(p["x"], p["y"]) for p in moved], [(2, 3), (7, 8), (33, 5), (38, 10)])
+        panels.rebuild(self.lib, self.key, dict(sourceSha256=initial["sha"], revision=2, restore=True))
+        self.assertEqual(panels.get(self.lib, self.key), dict(initial, revision=3))
+
+    def test_native_rebuild_is_local_source_checked_and_atomic(self):
+        self.execute()
+        before = panels.get(self.lib, self.key)
+        folder = self.lib.roots["splits"] / self.key
+        entries = set(folder.iterdir())
+        data = component("blue")
+        (self.root / "base.png").write_bytes(data)
+        plate = dict(self.renderer.analyze(self.data, None)[1], nativePng="base.png", nativeSha256=sha256(data).hexdigest())
+        request = dict(sourceSha256=before["sha"], revision=0, parts=[plate])
+        with self.assertRaises(ValueError):
+            panels.rebuild(self.lib, self.key, request)
+        with self.assertRaises(ValueError):
+            panels.rebuild(self.lib, self.key, request, folder=self.root.parent)
+        for change in [dict(nativeSha256="0"*64), dict(nativePng="../base.png"), dict(assetId="other"),
+                       dict(reuseOf=plate["name"]), dict(role="label", text="A")]:
+            broken = dict(request, parts=[plate, dict(plate, name="其他", **change)])
+            with self.assertRaises(ValueError):
+                panels.rebuild(self.lib, self.key, broken, folder=self.root)
+            self.assertEqual(set(folder.iterdir()), entries)
+            self.assertEqual(before, panels.get(self.lib, self.key))
 
     def test_background_is_reversible_and_preserves_controls_and_reuse(self):
         base, button, label = self.renderer.analyze(self.data, None)

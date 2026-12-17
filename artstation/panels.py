@@ -1,10 +1,12 @@
 """Full UI sources, ordered component plans and resumable Codex runs."""
 from collections import deque
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from contextlib import ExitStack
 from hashlib import sha256
 import json
 import os
 import re
+import stat
 import time
 
 from . import layers, photoshop
@@ -139,7 +141,13 @@ def get(library, key, *, paths=False):
         if row["art"]:
             part.update(json.loads(row["art"]))
             path = asset_path(library, row)
-            part["available"] = path.is_file()
+            try:
+                file = path.stat()
+            except FileNotFoundError:
+                file = None
+            part["available"] = file is not None and stat.S_ISREG(file.st_mode)
+            if part["available"]:
+                part["byteSize"] = file.st_size
             if paths:
                 part["path"] = str(path)
         panel["parts"].append(part)
@@ -266,36 +274,43 @@ def _linked_art(library, db, raw, spec, panel):
     return dict(art, assetPanel=art.get("assetPanel", row["panel"]), assetId=art.get("assetId", row["id"]))
 
 
-def _plan_rows(library, panel, plan, *, allow_generation=False):
+def _plan_rows(library, panel, plan, *, allow_generation=False, import_png=None):
     """Only an explicitly supplied plan may link art from another local panel."""
     specs = validate_plan(plan, panel["width"], panel["height"], rebuilding=not allow_generation)
     rows, textures = [], {}
     pixels = panel["width"] * panel["height"]
     with library.connect() as db:
         for index, (raw, spec) in enumerate(zip(plan, specs, strict=True)):
+            part_id = uid()
             info = None
             linked = "assetId" in raw or "assetSha256" in raw
-            if (spec.get("reuseOf") or spec["role"] == "label") and linked:
+            native = "nativePng" in raw or "nativeSha256" in raw
+            if native and (linked or import_png is None):
+                raise ValueError("仅本地重排时可指定新 PNG，不能同时引用其他素材")
+            if (spec.get("reuseOf") or spec["role"] == "label") and (linked or native):
                 raise ValueError("文字和复用实例不能另指定素材")
             if spec["role"] != "label":
                 source = textures.get(spec.get("reuseOf"))
                 if linked:
                     source = _linked_art(library, db, raw, spec, panel)
+                elif native:
+                    source = import_png(part_id, raw, spec)
+                if linked or native:
                     textures[index + 1] = source
                 if source:
                     info = dict(placement(spec, source), assetPanel=source["assetPanel"], assetId=source["assetId"])
                 elif not allow_generation:
-                    raise ValueError("本地重排需要为每张独立图片指定素材 ID 和 SHA-256")
+                    raise ValueError("本地重排需要为每张独立图片指定素材 ID 或原生 PNG，以及对应的 SHA-256")
             frame = info["frame"] if info else spec
             pixels += frame["w"] * frame["h"]
             if pixels > photoshop.MAX_LAYER_PIXELS or max(frame["w"], frame["h"]) > 30000:
                 raise ValueError("组件尺寸超过 PSD 导出上限")
-            rows.append((uid(), index, photoshop.canonical(spec).decode(),
+            rows.append((part_id, index, photoshop.canonical(spec).decode(),
                          photoshop.canonical(info).decode() if info else None))
     return rows
 
 
-def rebuild(library, key, request):
+def rebuild(library, key, request, *, folder=None):
     """Publish a source-bound offline layout or restore the preceding layout. PNGs never change."""
     panel = get(library, key)
     if panel["state"] != "ready" or panel["document"]:
@@ -307,7 +322,31 @@ def rebuild(library, key, request):
             or request["revision"] != panel["revision"]):
         raise ValueError("原图或布局已更新，请重新核对")
     source_bytes(library, panel)
-    rows = _plan_rows(library, panel, request["parts"]) if "parts" in request else None
+    # Only the local rebuild command can supply a folder. Keep new originals
+    # byte-for-byte and roll them back if any later part or the commit fails.
+    with ExitStack() as rollback:
+        def import_png(part_id, raw, spec):
+            data = photoshop.native_bytes(folder, raw)
+            art = art_info(data, spec, panel)
+            path = asset_path(library, {"panel": key, "id": part_id})
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("xb") as stream:
+                rollback.callback(path.unlink, missing_ok=True)
+                stream.write(data)
+            if path.read_bytes() != data:
+                raise ValueError("原生 PNG 写入校验失败")
+            return dict(art, assetPanel=key, assetId=part_id)
+
+        rows = None
+        if "parts" in request:
+            rows = _plan_rows(library, panel, request["parts"], import_png=import_png if folder else None)
+        _publish_layout(library, panel, request, rows)
+        rollback.pop_all()
+    return {"id": key, "revision": panel["revision"] + 1}
+
+
+def _publish_layout(library, panel, request, rows):
+    key = panel["id"]
     with library.connect(True) as db:
         current = one(db, "SELECT sha,state FROM ui_panels WHERE id=?", (key,))
         old = db.execute("SELECT revision,data FROM ui_layouts WHERE panel=?", (key,)).fetchone()
@@ -329,7 +368,6 @@ def rebuild(library, key, request):
                        [(key, *row) for row in rows])
         db.execute("INSERT OR REPLACE INTO ui_layouts VALUES(?,?,?)",
                    (key, panel["revision"] + 1, photoshop.canonical(data).decode()))
-    return {"id": key, "revision": panel["revision"] + 1}
 
 
 def claim(library, key, resume=False):

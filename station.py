@@ -93,7 +93,7 @@ def main(args):
         case "panel-rebuild":
             if args.plan.stat().st_size > 4 * 1024 * 1024:
                 raise ValueError("组件清单不能超过 4 MB")
-            return panels.rebuild(library, args.id, json.loads(args.plan.read_bytes()))
+            return panels.rebuild(library, args.id, json.loads(args.plan.read_bytes()), folder=args.plan.resolve().parent)
         case "panel-layout":
             panel = panels.get(library, args.id)
             panels.source_bytes(library, panel)

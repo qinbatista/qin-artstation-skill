@@ -41,6 +41,11 @@ For a zoomed detail or popup, include even partly visible game symbols as whole 
 Keep a popup's fixed decoration and empty cells on one panel. Separate its moving highlight and labels.
 Return 1 to 256 instances including labels, at most 64 distinct pieces of artwork. Exclude debug overlays.
 Map every occupied cell in row order. Identify the distinct symbol and button designs before listing positions.
+Compare controls with their center glyphs hidden. For matching rims, fills, proportions and state, draw ONE
+empty button plate. Place it with role button and reuseOf for every other instance, even across distant HUD
+regions. Add each glyph and changing indicator as its own transparent icon with anchor parent. Give each
+button and its overlays a separate groupPath and list the plate first. Reuse matching glyphs independently.
+Keep genuinely different rims and pressed states distinct. Do not split inseparable single-use artwork.
 Set groupPath to a list of short Chinese folder names from outermost to innermost. Keep each group contiguous.
 Use [] for the base and ungrouped layers. Group a button with its own label, or a meter with its value and icon.
 For every repeat of the same artwork set reuseOf to its earlier, unique, original name, even at a different
@@ -50,7 +55,7 @@ for other parts. Check the inventory across screen regions, including the instru
 {alpha}
 Use these exact source pixels even if the preview is scaled. Coordinates start at the top left. Give integer x,y,w,h
 for each entire painted silhouette including its inferred hidden portions. Overlap is expected. A full backdrop
-covers the canvas. Keep fixed decorations with their control. Give every instance
+covers the canvas. Keep fixed trim with its plate. Give every instance
 a short distinct Chinese name and a concrete English description including its location, shapes, materials, color
 and what must be reconstructed behind occluders. Put every readable caption or dynamic value in a separate label
 with its text and foreground color in #RRGGBB. All other parts have empty text and color. Describe only the visual object in each art entry. No tools."""
@@ -75,6 +80,10 @@ def image_prompt(panel, part):
         background = ("Set transparent_background to true. Generate a transparent RGBA PNG. Center the WHOLE object "
                       "with clear transparent margins on every side. Keep panel backings empty of changeable "
                       "icons, values and controls. Never paint a checkerboard or a solid matte.")
+        if part["role"] == "button":
+            background += " For a button plate, render the complete empty face and rim without glyphs or indicators."
+        elif part["role"] == "icon":
+            background += " For a button overlay, render only the specified glyph or indicator without its button plate."
     content = json.dumps({k: part[k] for k in FIELDS if k not in ("color", "groupPath", "reuseOf", "anchor")}, ensure_ascii=False)
     return DRAW.format(**panel, spec=content, background=background)
 

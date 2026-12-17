@@ -2,6 +2,20 @@ import { $, api as request, bindIdentity, esc, icon, notify } from './common.js'
 
 const labels = {background:'背景',panel:'面板',button:'按钮',icon:'图标',illustration:'插图',label:'文字'}
 
+function formatBytes(bytes) {
+  if (bytes < 1000) return bytes + ' B'
+  if (bytes < 1e6) return (bytes / 1e3).toFixed(1) + ' KB'
+  if (bytes < 1e9) return (bytes / 1e6).toFixed(2) + ' MB'
+  return (bytes / 1e9).toFixed(2) + ' GB'
+}
+
+// Fit the painted bounds in the thumbnail, leaving the source and canvas placement untouched.
+function thumbnailStyle({native: [w, h], alpha: [left, top, right, bottom]}) {
+  const fitX = 94 * w / (right - left), fitY = 94 * w / (bottom - top)
+  const centerX = 50 * (left + right) / w, centerY = 50 * (top + bottom) / h
+  return `width:min(${fitX}cqw,${fitY}cqh,600cqw);translate:-${centerX}% -${centerY}%`
+}
+
 function position(node, rect) {
   Object.assign(node.style, {left:rect.x+'px', top:rect.y+'px', width:rect.w+'px', height:rect.h+'px'})
 }
@@ -50,7 +64,7 @@ function createScreen(summary) {
   const addLayer = find('.addLayer'), layerFiles = find('.layerFiles')
   const range = find('.steps input'), compare = find('.compare')
   const source = find('.source'), assembly = find('.assembly'), count = find('.layerCount')
-  const tray = find('.inspector'), outlines = find('.outlines'), assetMenu = find('.assetMenu')
+  const tray = find('.materialGrid'), outlines = find('.outlines'), assetMenu = find('.assetMenu')
   const layerList = find('.layerList'), layerPopup = find('.layerPopup')
   layerPopup.id = 'layers-' + id
   assetMenu.id = 'assets-' + id
@@ -283,16 +297,24 @@ function createScreen(summary) {
       if (!materials.has(part.sha)) materials.set(part.sha, [])
       materials.get(part.sha).push(part)
     }
+    const groups = Array.from(materials.values())
+    const bytes = groups.reduce((sum, [part]) => sum + part.byteSize, 0)
+    const totals = find('.materialSummary')
+    totals.hidden = !groups.length
+    totals.title = `${groups.length} 张独立 PNG，共 ${bytes.toLocaleString('zh-CN')} 字节，重复使用只计一次`
+    find('.materialCount').textContent = groups.length + ' 张'
+    find('.materialSize').textContent = formatBytes(bytes)
     const scroll = tray.scrollTop
-    tray.innerHTML = Array.from(materials.values(), group => {
+    tray.innerHTML = groups.map(group => {
       const [part] = group
       // Imported channels are already loaded at their native size by the canvas.
       const native = (panel.document && !part.addition) || Math.max(...part.native) <= 256
       const src = (native ? '/api/part/' : '/api/partthumb/') + part.id
       const name = esc(part.filename)
+      const title = `${name} · ${formatBytes(part.byteSize)}` + (group.length > 1 ? ` · 使用 ${group.length} 次` : '')
       return `<div class="material">
-        <button class="asset" data-material="${part.sha}" title="${name}" aria-label="${name}">
-          <img src="${src}" alt="" draggable="false" loading="lazy" decoding="async" fetchpriority="low">
+        <button class="asset" data-material="${part.sha}" title="${title}" aria-label="${name}">
+          <img src="${src}" style="${thumbnailStyle(part)}" alt="" draggable="false" loading="lazy" decoding="async" fetchpriority="low">
         </button>
         <button class="assetMore" data-more="${part.sha}" popovertarget="${assetMenu.id}"
           aria-label="${name} 的更多操作">${icon('more')}</button>
@@ -533,7 +555,7 @@ function createScreen(summary) {
       find('.message').textContent = panel.state === 'generating' ? `素材 ${done} / ${art.length}` : ''
     }
     find('.layerActions').hidden = !['ready','document'].includes(panel.state) || panel.compositeOnly
-    tray.hidden = !materials.size
+    find('.inspector').hidden = !materials.size
     layerList.disabled = !panel.tree.length && find('.layerActions').hidden
     handoff.disabled = busy || missing
     if (missing) find('.items').title = '临时素材已清理，请恢复原件。'

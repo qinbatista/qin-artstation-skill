@@ -74,7 +74,8 @@ class DocumentTests(unittest.TestCase):
         for path in items:
             path.unlink()
         reopened = Library(self.tmp)
-        self.assertTrue(all(p["available"] for p in panels.get(reopened, key)["parts"]))
+        restored = panels.get(reopened, key, paths=True)["parts"]
+        self.assertTrue(all(p["available"] and p["byteSize"] == Path(p["path"]).stat().st_size for p in restored))
         self.assertEqual({path: ps.digest(path.read_bytes()) for path in items}, items)
         self.assertEqual(toolkit.photoshop(reopened, key), raw)
         layers.save(reopened, panel, dict(revision=0, sourceSha256=panel["sha"],

@@ -75,16 +75,30 @@
   box-shadow:inset 0 0 0 calc(2 * var(--line-width)) #164567;
 }
 .inspector{
+  display:grid;grid-template-rows:auto minmax(0,1fr);container-type:inline-size;
+  border-left:1px solid var(--line);background:#0816276b;
+}
+.materialSummary{
+  display:flex;align-items:center;justify-content:space-between;gap:4px;
+  padding:9px 12px;border-bottom:1px solid var(--line);font-size:13px;font-weight:600;
+  font-variant-numeric:tabular-nums;color:var(--ink);
+}
+.materialCount{color:var(--dim);font-weight:500;margin-left:3px}
+.materialSize{color:var(--accent);white-space:nowrap}
+@container(max-width:158px){
+  .materialSummary{padding:7px 6px;font-size:12px}
+  .materialCount{display:none}
+}
+.materialGrid{
   display:grid;grid-template-columns:repeat(auto-fill,minmax(min(74px,100%),1fr));align-content:start;
-  padding:10px;gap:8px;border-left:1px solid var(--line);overflow-y:auto;overscroll-behavior:contain;
-  background:#0816276b;scrollbar-width:thin;
+  padding:10px;gap:8px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
 }
 .material{position:relative;min-width:0;aspect-ratio:1.15}
 .asset{
-  position:absolute;inset:0;width:100%;height:100%;min-height:0;padding:4px;overflow:hidden;
+  position:absolute;inset:0;width:100%;height:100%;min-height:0;padding:4px;overflow:hidden;container-type:size;
   background:var(--checks);background-size:14px 14px;border-color:#98c8f02e;
 }
-.asset img{width:100%;height:100%;object-fit:contain;pointer-events:none}
+.asset img{position:absolute;left:50%;top:50%;height:auto;pointer-events:none}
 .asset.muted img{opacity:.36}
 .asset:enabled:hover{border-color:#91caffb3;background:var(--checks);background-size:14px 14px}
 .asset[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
@@ -157,7 +171,7 @@ progress{display:block;width:100%;height:6px;accent-color:var(--accent);margin:1
 }
 @media(max-width:570px){
   .screen{--side:42%}
-  .inspector{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;padding:6px}
+  .materialGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;padding:6px}
   .material{aspect-ratio:1}
   .screenBody{height:clamp(390px,115vw,540px)}
   .bar{gap:6px;padding:4px 6px;min-height:44px}
