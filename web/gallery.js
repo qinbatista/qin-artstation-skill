@@ -51,7 +51,7 @@ export function mountGallery(host, adapter) {
   }
   const panels = new Map()
   let settings, serial = 0
-  const engines = {agent:'Codex', pattern:'本地纹样', local:'本机模型'}
+  const engines = {agent:'AI 助手', pattern:'本地纹样', local:'本机模型'}
 
   function guard(fn) {
     return async event => {
@@ -78,7 +78,7 @@ export function mountGallery(host, adapter) {
     notify('已复制')
   }
   function handoff(text, title) {
-    popup(title, `<p>复制到本项目的 Codex 对话中执行。</p>
+    popup(title, `<p>复制到本项目的 Codex 或 Claude 对话中执行。</p>
       <details><summary>查看指令</summary><textarea aria-label="指令" readonly id="command" rows="5">${esc(text)}</textarea></details>
       <footer><button id="copy" class="primary">${icon('copy')}复制指令</button></footer>`)
     $('#copy').onclick = guard(() => copy(text))

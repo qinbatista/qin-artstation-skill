@@ -17,15 +17,15 @@ On Windows, create the environment with `py -3.12 -m venv .venv` and use `.venv\
 ## First collection
 
 1. Click **＋** at the bottom of the page, give the collection any nonblank name and choose **创建**. Each collection has its own permanent style ID, even when names repeat. Use **＋** beside the reference thumbnails to select one or more PNG, JPEG or WebP files. You can also drop files onto the collection or focus it and paste. Original bytes are preserved.
-2. Click **Style ID** beside **⋯** on the right to copy the exact collection ID as plain text. Paste it into Codex in this repository along with your request. If the server uses `--cache`, give Codex the same library path. Click **Panel ID** on the right in the UI workspace to copy just the panel ID.
+2. Click **Style ID** beside **⋯** on the right to copy the exact collection ID as plain text. Paste it into Codex or Claude in this repository along with your request. If the server uses `--cache`, give the assistant the same library path. Click **Panel ID** on the right in the UI workspace to copy just the panel ID.
 3. Click anywhere in the collection header except the ID and **⋯** to fold or unfold the panel. Click **生成记录** to see completed images, newest first. Click it again to close the strip. Hover over a result to see its original or selected references. Move away to restore the result. The thumbnail’s **⋯** menu offers **步骤与提示词** and **删除文件**. Touch and keyboard users can switch images there manually. The record lets you switch between versions of the same edit original in this collection. Open the image itself to split, download or promote it.
-4. The header’s **⋯** menu offers **重命名** and **删除**. Renaming keeps the ID. Confirming deletion removes the collection from the gallery and CLI list while preserving its files, job records and linked UI panels. Ask Codex to revise a reference using its style ID and original filename. For an approved revision, **替换原参考图** retires the old image. Use `update STYLE_ID --revision N --enable IMAGE_ID` to restore it. The page menu holds storage and help.
+4. The header’s **⋯** menu offers **重命名** and **删除**. Renaming keeps the ID. Confirming deletion removes the collection from the gallery and CLI list while preserving its files, job records and linked UI panels. Ask Codex or Claude to revise a reference using its style ID and original filename. For an approved revision, **替换原参考图** retires the old image. Use `update STYLE_ID --revision N --enable IMAGE_ID` to restore it. The page menu holds storage and help.
 5. Open a reference to see its filename and pixel dimensions above the image. Use the download icon for the original file or the trash icon to remove it from the collection. Removal keeps the original and past jobs. Adding the same file again restores the reference.
 6. Choose **拆图** on a reference thumbnail or in a generated image preview, or use **＋** at the bottom of [UI 拆图](http://127.0.0.1:8765/panels) to add one or more screenshots. Each image gets its own panel. Click its name to fold the image and its component list together. You can also drop or paste screenshots without creating a collection.
 
 ## Full UI reconstruction
 
-Imports, inspection and export run locally. The web workspace does not start generation. To request automatic splitting explicitly, run `station.py panel-run PANEL_ID` with a signed-in Codex CLI that supports image generation. Verify the account with `codex login status`. Starting a run sends the full UI to the configured Codex service for analysis and again for each distinct artwork. It may consume image credits. Only submit images you are authorized to share. The CLI may retain its own generated originals.
+Imports, inspection and export run locally. The web workspace does not start generation. To request automatic splitting explicitly, run `station.py panel-run PANEL_ID` with a signed-in Codex CLI that supports image generation. The command works from Codex, Claude or a terminal and also finds the CLI bundled with the macOS ChatGPT app. Verify the account with `codex login status`. Starting a run sends the full UI to the configured Codex service for analysis and again for each distinct artwork. It may consume image credits. Only submit images you are authorized to share. The CLI may retain its own generated originals.
 
 Use the same configured gallery across games. Name captures with `panel-add FILE --name "GAME · SCREEN.png"`. Open the history button beside **PS** or run `panel-history ID` to review source-bound production steps. For an earlier independent library, see [shared review and migration](skills/ui-split/SKILL.md#earlier-game-libraries). The catalog and native PNGs stay local after handoff.
 
@@ -81,7 +81,7 @@ To use an existing local Stable Diffusion WebUI-compatible API, add the numeric 
 
 ## Automation
 
-Use the same environment and library as the server. Commands print JSON. By default, `generate` prepares a Codex task with up to five active originals in import order. Use `--edit IMAGE_ID` to put a revision source first. Repeat `--reference IMAGE_ID` to select specific inputs. Codex registers the original output with `finish`. The gallery displays results automatically.
+Use the same environment and library as the server. Commands print JSON. By default, `generate` prepares an assistant task with up to five active originals in import order. Use `--edit IMAGE_ID` to put a revision source first. Repeat `--reference IMAGE_ID` to select specific inputs. Codex or Claude registers the original output with `finish`. The gallery displays results automatically.
 
 ### Reuse the gallery
 
@@ -89,7 +89,7 @@ The [portable manifest](artstation/portable.json) lists the gallery modules to c
 
 ### Learn a collection's style
 
-The first Codex request with active references returns `needsStylePrompt` with the complete set of verified originals. In the current Codex session, follow the [visual analysis workflow](skills/artstation/SKILL.md#learn-the-shared-visual-style) to distill recurring traits across all images. Save the synthesis using the returned revision and batch digest. Repeat the request. Future generations reuse the synthesis until the enabled originals change. Running the CLI alone does not start another AI session.
+The first assistant request with active references returns `needsStylePrompt` with the complete set of verified originals. In the current Codex or Claude session, follow the [visual analysis workflow](skills/artstation/SKILL.md#learn-the-shared-visual-style) to distill recurring traits across all images. Save the synthesis using the returned revision and batch digest. Repeat the request. Future generations reuse the synthesis until the enabled originals change. Running the CLI alone does not start another AI session.
 
 ### Edit an attached image
 

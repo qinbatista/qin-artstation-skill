@@ -22,6 +22,8 @@ FIELDS = {
     "color": {"type": "string"},
     **{key: {"type": "integer"} for key in ("x", "y", "w", "h")},
 }
+# The macOS desktop app bundles the signed-in CLI. Only Codex's own shell adds it to PATH.
+APP_CLI = Path("/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex")
 PLAN_SCHEMA = {
     "type": "object", "properties": {"parts": {"type": "array", "items": {
         "type": "object", "properties": FIELDS, "required": list(FIELDS), "additionalProperties": False,
@@ -143,11 +145,16 @@ def generated_bytes(events, home):
     return paths[0].read_bytes()
 
 
+def find_cli():
+    """Find the CLI from any host, including Claude Code and a plain terminal."""
+    return shutil.which("codex") or (str(APP_CLI) if APP_CLI.is_file() else None)
+
+
 class Codex:
     def __init__(self, cache, *, library=None):
         self.library = library
         self.cache = cache
-        self.executable = shutil.which("codex")
+        self.executable = find_cli()
         self.home = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex")).expanduser().resolve()
 
     def execute(self, data, panel, prompt, planning, *, additional=(), schema_override=None):

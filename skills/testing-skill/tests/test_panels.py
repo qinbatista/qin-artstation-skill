@@ -17,7 +17,7 @@ from psd_tools import PSDImage
 
 import station
 from artstation import exchange, layers, panels, replay, reviews, toolkit
-from artstation.codex_panel import Codex, align_repeats, generated_bytes
+from artstation.codex_panel import Codex, align_repeats, find_cli, generated_bytes
 from artstation.library import Library, ROOT
 from artstation.server import Server
 from test_station import fixture, running
@@ -826,6 +826,15 @@ class PanelTests(unittest.TestCase):
         with patch.object(codex, "execute", return_value=self.data) as execute:
             codex.generate(self.data, panel, panels.validate_plan(plan, 65, 49)[0])
             self.assertIn("Never crop", execute.call_args.args[2])
+
+    def test_cli_is_found_outside_the_codex_shell(self):
+        bundled = self.root / "codex"
+        with patch("artstation.codex_panel.APP_CLI", bundled), patch("shutil.which", return_value=None) as which:
+            self.assertIsNone(find_cli())
+            bundled.touch()
+            self.assertEqual(find_cli(), str(bundled))
+            which.return_value = "/path/codex"
+            self.assertEqual(find_cli(), "/path/codex")
 
     def test_start_requires_explicit_consent(self):
         server = Server(self.lib, 0)
