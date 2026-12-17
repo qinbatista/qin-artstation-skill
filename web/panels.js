@@ -131,10 +131,6 @@ function createScreen(summary) {
   }
   const panelMenu = find('.panelMenu'), dialog = find('.deletePanel')
   const cancel = find('.deletePanel .cancel'), confirm = find('.deletePanel .confirm')
-  const preview = find('.deletePreview img')
-  preview.onerror = () => { preview.hidden = true }
-  find('.deletePreview strong').textContent = name
-  find('.deletePreview p').textContent = 'PANEL ID ' + id
   function openMenu(event) {
     event.preventDefault()
     if (active(state)) return notify('正在拆图，请等任务暂停或结束后再删除')
@@ -155,13 +151,10 @@ function createScreen(summary) {
   }
   cancel.onclick = () => dialog.close()
   dialog.oncancel = event => { if (confirm.disabled) event.preventDefault() }
-  dialog.onclose = () => preview.removeAttribute('src')
   find('.panelMenu button').onclick = () => {
     panelMenu.hidePopover()
     // Freeze the displayed version. Polls may update the screen while the dialog is open.
     const requestBody = {confirm:true, sourceSha256:summary.sha, revision:summary.revision, state}
-    preview.hidden = false
-    preview.src = '/api/source/' + id
     dialog.showModal()
     confirm.onclick = async () => {
       confirm.disabled = cancel.disabled = true
@@ -171,7 +164,7 @@ function createScreen(summary) {
         dialog.close()
         remove()
         screens.delete(id)
-        notify('已彻底删除面板')
+        notify('已删除')
       } catch (error) {
         dialog.close()
         notify(error.message)
