@@ -35,25 +35,26 @@ const screens = new Map()
 const picker = $('#pick')
 const list = $('#screens')
 const splitter = $('#splitter')
-const foldAll = $('#foldAll'), openAll = $('#openAll')
+const toggleAll = $('#toggleAll')
 let running, version = 0
 const active = state => ['planning', 'generating'].includes(state)
 
-function updateFoldActions() {
-  foldAll.disabled = !list.querySelector('.fold[aria-expanded="true"]')
-  openAll.disabled = !list.querySelector('.fold[aria-expanded="false"]')
+function updateFoldAction() {
+  const expanded = !!list.querySelector('.fold[aria-expanded="true"]')
+  if (toggleAll.getAttribute('aria-expanded') === String(expanded)) return
+  toggleAll.setAttribute('aria-expanded', expanded)
+  toggleAll.querySelector('span').textContent = expanded ? '全部折叠' : '全部打开'
 }
 
-function setAllOpen(open) {
+toggleAll.onclick = () => {
+  const open = toggleAll.getAttribute('aria-expanded') === 'false'
   if (!open) {
     foldOffset = 0
     splitter.style.removeProperty('--fold-offset')
   }
   for (const screen of screens.values()) screen.setOpen(open)
-  updateFoldActions()
+  updateFoldAction()
 }
-foldAll.onclick = () => setAllOpen(false)
-openAll.onclick = () => setAllOpen(true)
 
 // At the end of the list, keep the viewport from snapping up as a panel closes.
 let foldOffset = 0
@@ -207,7 +208,7 @@ function createScreen(summary) {
   fold.onclick = () => {
     if (!body.inert) preserveFoldPosition()
     setOpen(body.inert)
-    updateFoldActions()
+    updateFoldAction()
   }
   const title = find('.screenTitle')
   title.onclick = event => {
@@ -775,7 +776,7 @@ function createScreen(summary) {
     const neighbor = root.nextElementSibling || root.previousElementSibling
     const focused = root.contains(document.activeElement)
     root.remove()
-    updateFoldActions()
+    updateFoldAction()
     if (focused) (neighbor?.querySelector('.fold') || $('#addScreen')).focus({preventScroll:true})
     foldOffset = 0
     splitter.style.removeProperty('--fold-offset')
@@ -803,7 +804,7 @@ export async function refresh(revealId) {
     updates.push(screens.get(row.id).sync(row, row.id === revealId))
   }
   $('#addScreen').hidden = false
-  updateFoldActions()
+  updateFoldAction()
   await Promise.all(updates)
 }
 

@@ -13,14 +13,13 @@
 <header class="toolbar">
   <nav class="destinations" aria-label="工作区"><a href="/" aria-current="page">画风库</a><a href="/panels">UI 拆图</a></nav>
   <small id="offline" role="status" hidden>已断开</small>
-  <div id="screenActions" role="group" aria-label="拆图面板">
-    <button id="foldAll" aria-controls="screens" disabled>
-      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m7 4 5 5 5-5M7 20l5-5 5 5"/></svg>全部折叠
-    </button>
-    <button id="openAll" aria-controls="screens" disabled>
-      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m7 9 5-5 5 5M7 15l5 5 5-5"/></svg>全部打开
-    </button>
-  </div>
+  <button id="toggleAll" aria-controls="screens" aria-expanded="false">
+    <svg aria-hidden="true" viewBox="0 0 24 24">
+      <path class="collapse" d="m7 4 5 5 5-5M7 20l5-5 5 5"/>
+      <path class="expand" d="m7 9 5-5 5 5M7 15l5 5 5-5"/>
+    </svg>
+    <span>全部打开</span>
+  </button>
 </header>
 <div id="gallery"></div>
 <main id="splitter" hidden>
