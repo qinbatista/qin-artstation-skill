@@ -100,6 +100,9 @@ class Library:
         for key, default in (("reference", "remote-styles"), ("generated", "temp-generated"), ("splits", "temp-splits"), ("panels", "remote-panels")):
             path = Path(config[key]).expanduser() if key in config and cache is None else self.cache / default
             self.roots[key] = (ROOT / path).resolve()
+        # A custom split directory remains authoritative. By default, keep native artwork
+        # with its full source and reserve temp-splits for reproducible exports and previews.
+        self.materials = self.roots["splits" if cache is None and "splits" in config else "panels"]
         self.sd_port = config.get("sd_port")
         if self.sd_port is not None and (type(self.sd_port) is not int or not 1 <= self.sd_port <= 65535):
             raise ValueError("sd_port 必须是本机有效端口")

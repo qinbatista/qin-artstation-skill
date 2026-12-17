@@ -17,7 +17,16 @@ def parser():
     serve = sub.add_parser("serve")
     serve.add_argument("--port", type=int, default=8765)
     commands.register(sub, engines=("agent", "local", "pattern"))
-    sub.add_parser("panel-add").add_argument("file", type=Path)
+    add = sub.add_parser("panel-add")
+    add.add_argument("file", type=Path)
+    add.add_argument("--name", help="Game and screen title shown in this gallery")
+    adopt = sub.add_parser("panel-import", help="Keep a completed original split from an older local cache")
+    adopt.add_argument("cache_dir", type=Path)
+    adopt.add_argument("id")
+    adopt.add_argument("--name")
+    history = sub.add_parser("panel-history", help="Read a panel's local production history or append a reviewed receipt")
+    history.add_argument("id")
+    history.add_argument("--append", type=Path)
     sub.add_parser("panels")
     sub.add_parser("panel").add_argument("id")
     plan = sub.add_parser("panel-plan", help="Analyze the full source with Codex without generating art or editing the panel")
@@ -67,7 +76,7 @@ def main(args):
         action = "recipe" if args.command == "job" else args.command
         return commands.run(library, action, {k: v for k, v in vars(args).items() if k not in ("command", "cache")})
     if args.command.startswith("panel"):
-        from artstation import exchange, layers, panels, photoshop, toolkit
+        from artstation import exchange, layers, panels, photoshop, reviews, toolkit
         from artstation.codex_panel import Codex
     match args.command:
         case "serve":
@@ -76,7 +85,15 @@ def main(args):
         case "panel-add":
             if args.file.stat().st_size > photoshop.MAX_DOCUMENT:
                 raise ValueError("图片文件过大")
-            return panels.add(library, args.file.read_bytes(), args.file.name)
+            return panels.add(library, args.file.read_bytes(), args.name or args.file.name)
+        case "panel-import":
+            return reviews.import_panel(library, args.cache_dir, args.id, args.name)
+        case "panel-history":
+            if args.append:
+                if args.append.stat().st_size > 4 * 1024 * 1024:
+                    raise ValueError("拆图记录不能超过 4 MB")
+                return reviews.note(library, args.id, json.loads(args.append.read_bytes()))
+            return reviews.history(library, args.id)
         case "panels":
             return panels.listing(library)
         case "panel":
@@ -87,7 +104,7 @@ def main(args):
                 raise ValueError("请使用空闲的完整界面原图")
             data = panels.source_bytes(library, panel)
             with args.record.open("x", encoding="utf-8") if args.record else nullcontext() as record:
-                parts = Codex(library.cache).analyze(data, panel, record=record)
+                parts = Codex(library.cache, library=library).analyze(data, panel, record=record)
             return dict(sourceSha256=panel["sha"], parts=parts)
         case "panel-run":
             plan = None
@@ -100,7 +117,7 @@ def main(args):
                 panels.source_bytes(library, panel)
                 panels.supplied_plan(library, panel, plan)
             token = panels.claim(library, args.id, args.resume)
-            panels.process(library, args.id, token, Codex(library.cache), workers=args.workers, plan=plan)
+            panels.process(library, args.id, token, Codex(library.cache, library=library), workers=args.workers, plan=plan)
             return panels.get(library, args.id, paths=True)
         case "panel-handoff":
             return toolkit.handoff(library, args.id)

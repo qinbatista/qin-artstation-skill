@@ -16,7 +16,7 @@ from PIL import Image
 from psd_tools import PSDImage
 
 import station
-from artstation import exchange, layers, panels, replay, toolkit
+from artstation import exchange, layers, panels, replay, reviews, toolkit
 from artstation.codex_panel import Codex, align_repeats, generated_bytes
 from artstation.library import Library, ROOT
 from artstation.server import Server
@@ -64,6 +64,71 @@ class PanelTests(unittest.TestCase):
 
     def execute(self, resume=False):
         panels.process(self.lib, self.key, panels.claim(self.lib, self.key, resume), self.renderer, workers=1)
+
+    def test_game_split_survives_temp_cleanup_and_keeps_the_actual_prompts(self):
+        command = station.parser().parse_args(["--cache", str(self.root), "panel-run", self.key, "--workers", "1"])
+        proposal = self.renderer.analyze(self.data, None)
+        with patch.object(Codex, "execute", side_effect=[proposal, *self.renderer.assets]) as called:
+            result = station.main(command)
+        self.assertEqual(result["state"], "ready")
+        self.assertEqual(Path(result["parts"][0]["path"]).parent.parent, self.lib.roots["panels"])
+        saved = reviews.history(Library(self.root), self.key)
+        self.assertEqual(saved["source"]["sha"], sha256(self.data).hexdigest())
+        self.assertEqual([step["data"]["prompt"] for step in reversed(saved["steps"]) if "prompt" in step["data"]],
+                         [call.args[2] for call in called.call_args_list])
+        self.assertEqual(saved["steps"][0]["data"]["parts"][0]["sha"], result["parts"][0]["sha"])
+        self.assertNotIn(str(self.root), json.dumps(saved))
+        with running(Server(self.lib, 0)) as port:
+            http = HTTPConnection("127.0.0.1", port, timeout=5)
+            self.addCleanup(http.close)
+            http.request("GET", "/api/panelhistory/" + self.key)
+            self.assertEqual(json.load(http.getresponse()), saved)
+        with self.assertRaises(ValueError):
+            reviews.note(self.lib, self.key, dict(sourceSha256="0"*64, title="错误原图"))
+        self.assertEqual(reviews.history(self.lib, self.key), saved)
+
+    def test_failed_analysis_keeps_prompt_without_untrusted_file_fields(self):
+        cmd = station.parser().parse_args(["--cache", str(self.root), "panel-plan", self.key])
+        before = panels.get(self.lib, self.key)
+        with patch.object(Codex, "execute", return_value=[dict(nativePng="private.png")]) as execute:
+            with self.assertRaisesRegex(ValueError, "字段"):
+                station.main(cmd)
+        step, = reviews.history(self.lib, self.key)["steps"]
+        self.assertEqual(step["title"], "整图识别未通过")
+        self.assertEqual(step["data"], dict(sourceSha256=before["sha"], prompt=execute.call_args.args[2]))
+        self.assertEqual(panels.get(self.lib, self.key), before)
+
+    def test_migrate_generated_game_with_original_ids_history_and_no_external_dependency(self):
+        self.execute()
+        old = panels.get(self.lib, self.key)
+        legacy = self.lib.roots["splits"] / self.key
+        legacy.parent.mkdir(parents=True, exist_ok=True)
+        (self.lib.materials / self.key).rename(legacy)
+        self.assertEqual(panels.asset_bytes(self.lib, old["parts"][0]["id"]), self.renderer.assets[0])
+        hub = Library(self.root / "shared")
+        for expected in (True, False):
+            result = reviews.import_panel(hub, self.root, self.key, "游戏 · 画面.png")
+            self.assertIs(result["imported"], expected)
+        moved = panels.get(hub, self.key)
+        self.assertEqual(moved, dict(old, name="游戏 · 画面.png"))
+        self.assertEqual(reviews.history(hub, self.key)["steps"][1:], reviews.history(self.lib, self.key)["steps"])
+        self.assertEqual(panels.source_bytes(hub, moved), self.data)
+        for file in legacy.iterdir():
+            file.unlink()
+        for part, data in zip(moved["parts"], self.renderer.assets):
+            self.assertEqual(panels.asset_bytes(hub, part["id"]), data)
+
+    def test_legacy_import_rejects_changed_texture_and_rolls_back_partial_copy(self):
+        self.execute()
+        hub = Library(self.root / "shared")
+        old = panels.get(self.lib, self.key, paths=True)
+        Path(old["parts"][1]["path"]).write_bytes(component("black"))
+        with self.assertRaises(ValueError):
+            reviews.import_panel(hub, self.root, self.key)
+        self.assertEqual(panels.listing(hub), [])
+        self.assertFalse(list(hub.materials.rglob("*.png")))
+        with self.assertRaises(ValueError):
+            reviews.import_panel(hub, self.root, "../not-an-id")
 
     def test_assembly_reveals_rows_without_reordering_the_psd(self):
         def part(key, x, y, w=30, h=30, role='icon', **extra):
@@ -192,7 +257,7 @@ class PanelTests(unittest.TestCase):
         self.assertEqual(base["alpha"], [20, 15, 160, 75])
         self.assertEqual(base["frame"], dict(x=-14, y=-7, w=90, h=45))
         self.assertEqual(button["frame"], dict(x=9, y=4, w=45, h=30))
-        self.assertEqual(Path(button["path"]).parent.parent.name, "temp-splits")
+        self.assertEqual(Path(button["path"]).parent.parent.name, "remote-panels")
         self.assertNotIn("path", label)
         with ZipFile(BytesIO(toolkit.bundle(self.lib, self.key))) as archive:
             self.assertIsNone(archive.testzip())
@@ -558,7 +623,7 @@ class PanelTests(unittest.TestCase):
     def test_native_rebuild_is_local_source_checked_and_atomic(self):
         self.execute()
         before = panels.get(self.lib, self.key)
-        folder = self.lib.roots["splits"] / self.key
+        folder = self.lib.materials / self.key
         entries = set(folder.iterdir())
         data = component("blue")
         (self.root / "base.png").write_bytes(data)

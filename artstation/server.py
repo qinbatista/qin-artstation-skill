@@ -11,7 +11,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from PIL import Image
 
-from . import gallery, generation, layers, panels, photoshop, splitting, toolkit
+from . import gallery, generation, layers, panels, photoshop, reviews, splitting, toolkit
 from .codex_panel import Codex
 from .library import MAX_BYTES, ROOT, original
 
@@ -27,7 +27,7 @@ class Server(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", port), Handler)
         self.library = library
         self.worker = ThreadPoolExecutor(max_workers=1)
-        self.renderer = Codex(library.cache)
+        self.renderer = Codex(library.cache, library=library)
         self.panel_worker = ThreadPoolExecutor(max_workers=1)
         self.image_slots = Semaphore(2)
         self.export_slot = Semaphore(1)
@@ -134,6 +134,8 @@ class Handler(BaseHTTPRequestHandler):
         match action:
             case "panels":
                 return self.json(dict(panels=panels.listing(library), codex=bool(self.server.renderer.executable)))
+            case "panelhistory":
+                return self.json(reviews.history(library, key))
             case "panel":
                 panel = panels.get(library, key)
                 return self.json(dict(panel, assemblyOrder=layers.assembly_order(panel)))

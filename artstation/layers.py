@@ -221,7 +221,7 @@ def add_png(library, panel, request, name, raw, *, center=None):
 
 def _store_png(library, panel, request, spec, info, raw):
     key = uid()
-    root = library.roots["panels" if spec.get("addition") else "splits"]
+    root = library.roots["panels"] if spec.get("addition") else library.materials
     target = root / panel["id"] / (key+".png")
     if not target.resolve().is_relative_to(root) or target.parent.is_symlink():
         raise ValueError("组件路径无效")

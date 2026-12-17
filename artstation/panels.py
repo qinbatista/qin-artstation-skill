@@ -9,7 +9,7 @@ import re
 import stat
 import time
 
-from . import layers, photoshop
+from . import layers, photoshop, reviews
 from .library import clean, one, original, uid
 
 ROLES = ("background", "panel", "button", "icon", "illustration", "label")
@@ -88,12 +88,19 @@ def source_bytes(library, panel):
 
 
 def asset_path(library, part):
-    added = "spec" in part.keys() and json.loads(part["spec"]).get("addition")
-    root = library.roots["panels" if added else "splits"]
+    spec = json.loads(part["spec"]) if "spec" in part.keys() else {}
+    root = library.roots["panels"] if spec.get("addition") else library.materials
     # A placement may share its original's file. Older runs stored a file per placement.
     art = json.loads(part["art"]) if "art" in part.keys() and part["art"] else {}
-    path = root / art.get("assetPanel", part["panel"]) / (art.get("assetId", part["id"]) + ".png")
-    if path.is_symlink() or not path.resolve().is_relative_to(root):
+    relative = os.path.join(art.get("assetPanel", part["panel"]), art.get("assetId", part["id"]) + ".png")
+    path = root / relative
+    # Photoshop channel caches are regenerable even when their files are missing.
+    # Old generated panels may still own their only PNG in the former split directory.
+    legacy = library.roots["splits"] / relative
+    if "locked" in spec or (art and not spec.get("addition") and not path.exists() and legacy.is_file()):
+        root = library.roots["splits"]
+        path = root / relative
+    if path.parent.is_symlink() or path.is_symlink() or not path.resolve().is_relative_to(root):
         raise ValueError("组件路径无效")
     return path
 
@@ -386,6 +393,7 @@ def _publish_layout(library, panel, request, rows):
         _insert_plan(library, db, key, rows)
         db.execute("INSERT OR REPLACE INTO ui_layouts VALUES(?,?,?)",
                    (key, panel["revision"] + 1, photoshop.canonical(data).decode()))
+        reviews.snapshot(db, key, "恢复上版" if request.get("restore") else "离线拆图")
 
 
 def claim(library, key, resume=False):
@@ -444,6 +452,7 @@ def save_art(library, panel, part, data, token):
         if path.read_bytes() != data:
             raise ValueError("组件写入校验失败")
         db.executemany("UPDATE ui_parts SET art=? WHERE id=? AND panel=? AND art IS NULL", records)
+        reviews.log(db, panel["id"], "保存原件", part["name"], dict(partId=part["id"], sha256=info["sha"]))
 
 
 def should_pause(library, key, token):
@@ -509,12 +518,17 @@ def process(library, key, token, renderer, *, workers=3, plan=None):
                 one(db, "SELECT id FROM ui_panels WHERE id=? AND run=?", (key, token))
                 _insert_plan(library, db, key, rows)
                 db.execute("UPDATE ui_panels SET state='generating' WHERE id=?", (key,))
+                reviews.snapshot(db, key, "拆图计划")
             panel = get(library, key)
         generate_parts(library, panel, data, token, renderer, workers)
         with library.connect(True) as db:
-            db.execute("UPDATE ui_panels SET state=CASE WHEN stop THEN 'paused' ELSE 'ready' END,run=NULL,owner=NULL,stop=0 WHERE id=? AND run=?", (key, token))
+            updated = db.execute("UPDATE ui_panels SET state=CASE WHEN stop THEN 'paused' ELSE 'ready' END,run=NULL,owner=NULL,stop=0 WHERE id=? AND run=?", (key, token))
+            if updated.rowcount:
+                state = one(db, "SELECT state FROM ui_panels WHERE id=?", (key,))["state"]
+                reviews.snapshot(db, key, "拆图完成" if state == "ready" else "已暂停")
     except Exception as error:
         message = str(error) if type(error) is ValueError else "拆图中断，请检查 Codex 登录、服务和输出文件"
         with library.connect(True) as db:
-            db.execute("UPDATE ui_panels SET state='failed',error=?,run=NULL,owner=NULL,stop=0 WHERE id=? AND run=?", (message, key, token))
+            if db.execute("UPDATE ui_panels SET state='failed',error=?,run=NULL,owner=NULL,stop=0 WHERE id=? AND run=?", (message, key, token)).rowcount:
+                reviews.log(db, key, "拆图中断", message)
         raise ValueError(message) from error

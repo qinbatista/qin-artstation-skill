@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import tempfile
 
+from . import reviews
 from .library import MAX_BYTES, original
 from .panels import ANCHORS, ROLES, validate_plan
 
@@ -141,7 +142,8 @@ def generated_bytes(events, home):
 
 
 class Codex:
-    def __init__(self, cache):
+    def __init__(self, cache, *, library=None):
+        self.library = library
         self.cache = cache
         self.executable = shutil.which("codex")
         self.home = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex")).expanduser().resolve()
@@ -183,22 +185,38 @@ class Codex:
         floating = box != (0, 0, image.width, image.height)
         alpha = f"The painted bounds are {box}. Outer empty pixels are transparent. Never invent a background." if floating else ""
         prompt = ANALYZE.format(**panel, alpha=alpha)
-        raw = self.execute(data, panel, prompt, True)
-        if not isinstance(raw, list) or not 1 <= len(raw) <= 256 or any(
-                not isinstance(part, dict) or part.keys() - FIELDS.keys() for part in raw):
-            raise ValueError("识别清单含无效字段或组件数量超限")
-        plan = raw
-        if floating:
-            plan = [part for part in plan if part.get("role") != "background"]
-        if any(not isinstance(part.get("name"), str) or any(type(part.get(k)) is not int
-               for k in ("x", "y", "w", "h")) for part in plan):
-            raise ValueError("识别清单缺少组件名称或像素坐标")
-        plan = align_repeats(plan)
-        if record is not None:
-            json.dump(dict(sourceSha256=panel["sha"], prompt=prompt, proposed=raw, parts=plan),
-                      record, ensure_ascii=False, indent=2)
-        validate_plan(plan, panel["width"], panel["height"])
+        answer = dict(sourceSha256=panel["sha"], prompt=prompt)
+        try:
+            raw = self.execute(data, panel, prompt, True)
+            if not isinstance(raw, list) or not 1 <= len(raw) <= 256 or any(
+                    not isinstance(part, dict) or part.keys() - FIELDS.keys() for part in raw):
+                raise ValueError("识别清单含无效字段或组件数量超限")
+            plan = raw
+            if floating:
+                plan = [part for part in plan if part.get("role") != "background"]
+            if any(not isinstance(part.get("name"), str) or any(type(part.get(k)) is not int
+                   for k in ("x", "y", "w", "h")) for part in plan):
+                raise ValueError("识别清单缺少组件名称或像素坐标")
+            plan = align_repeats(plan)
+            answer.update(proposed=raw, parts=plan)
+            validate_plan(plan, panel["width"], panel["height"])
+        except Exception:
+            if self.library:
+                with self.library.connect(True) as db:
+                    reviews.log(db, panel["id"], "整图识别未通过", "请检查模型输出和拆图计划", answer)
+            raise
+        else:
+            if self.library:
+                with self.library.connect(True) as db:
+                    reviews.log(db, panel["id"], "整图识别", f"模型提出 {len(raw)} 层", answer)
+        finally:
+            if record is not None:
+                json.dump(answer, record, ensure_ascii=False, indent=2)
         return plan
 
     def generate(self, data, panel, part):
-        return self.execute(data, panel, image_prompt(panel, part), False)
+        prompt = image_prompt(panel, part)
+        if self.library:
+            with self.library.connect(True) as db:
+                reviews.log(db, panel["id"], "生成提示词", part["name"], dict(partId=part["id"], prompt=prompt))
+        return self.execute(data, panel, prompt, False)

@@ -70,6 +70,61 @@ async function copy(id) {
   catch { notify('ID　'+id) }
 }
 
+async function openHistory(id) {
+  const dialog = document.createElement('dialog')
+  dialog.className = 'panelReview'
+  dialog.setAttribute('aria-label', '拆图记录')
+  dialog.innerHTML = `<header><h2>拆图记录</h2>
+    <a class="square" aria-label="下载拆图记录" title="下载拆图记录 JSON" href="/api/panelhistory/${id}" download="${id}-history.json">${icon('download')}</a>
+    <button class="square" aria-label="关闭" title="关闭">${icon('close')}</button></header>
+    <div class="reviewBody">读取中…</div>`
+  dialog.querySelector('button').onclick = () => dialog.close()
+  dialog.onclose = () => dialog.remove()
+  document.body.append(dialog)
+  dialog.showModal()
+  const body = dialog.querySelector('.reviewBody')
+  try {
+    const {source, steps} = await request('panelhistory/' + id)
+    const date = time => new Date(time * 1000).toLocaleString('zh-CN', {hour12:false})
+    body.innerHTML = `<div class="reviewSource">
+      <img src="/api/source/${id}" alt="拆图原图">
+      <div><b>${esc(source.name)}</b><small>${source.width} × ${source.height} · ${id}</small>
+      <small>原图登记于 ${date(source.created)}</small></div></div>`
+    if (!steps.length) body.insertAdjacentHTML('beforeend', '<p>这张原图暂无拆图步骤。</p>')
+    for (const {title, detail, created, data} of steps) {
+      const entry = document.createElement('details')
+      entry.innerHTML = `<summary><span>${esc(title)}<time>${date(created)}</time></span>
+        ${detail ? '<small>' + esc(detail) + '</small>' : ''}</summary>`
+      entry.ontoggle = () => {
+        if (!entry.open) return
+        entry.ontoggle = null
+        const text = value => {
+          const pre = document.createElement('pre')
+          pre.textContent = value
+          entry.append(pre)
+        }
+        if (typeof data.prompt === 'string') text(data.prompt)
+        if (Array.isArray(data.parts)) {
+          const parts = document.createElement('ol')
+          parts.className = 'reviewParts'
+          for (const part of data.parts) {
+            if (!part || typeof part !== 'object') continue
+            const row = document.createElement('li')
+            const original = typeof part.reuseOf === 'number' ? data.parts[part.reuseOf-1]?.name : part.reuseOf
+            row.textContent = [part.name, part.text, original && '复用 ' + original,
+              part.assetPanel && part.assetPanel !== id && '来源 ' + part.assetPanel,
+              part.w + ' × ' + part.h].filter(Boolean).join(' · ')
+            parts.append(row)
+          }
+          entry.append(parts)
+        }
+        if (!data.prompt && !data.parts) text(Object.keys(data).length ? JSON.stringify(data, null, 2) : detail)
+      }
+      body.append(entry)
+    }
+  } catch (error) { body.textContent = error.message }
+}
+
 function createScreen(summary) {
   const { id, name, width, height } = summary
   const stem = name.replace(/\.(png|webp|jpe?g|ps[db])$/i, '') || name
@@ -117,6 +172,7 @@ function createScreen(summary) {
   body.id = 'screenBody-' + id
   fold.setAttribute('aria-controls', body.id)
   const screenId = find('.screenId')
+  find('.panelHistory').onclick = () => openHistory(id)
   screenId.textContent = id
   bindIdentity(screenId, {type:'panel', name, id, notify})
   sheet.style.width = width + 'px'

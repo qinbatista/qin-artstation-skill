@@ -27,7 +27,9 @@ On Windows, create the environment with `py -3.12 -m venv .venv` and use `.venv\
 
 Imports, inspection and export run locally. The web workspace does not start generation. To request automatic splitting explicitly, run `station.py panel-run PANEL_ID` with a signed-in Codex CLI that supports image generation. Verify the account with `codex login status`. Starting a run sends the full UI to the configured Codex service for analysis and again for each distinct artwork. It may consume image credits. Only submit images you are authorized to share. The CLI may retain its own generated originals.
 
-For a new analysis of a draft or a finished screen, `panel-plan PANEL_ID --record review.json > plan.json` sends the verified original to Codex without changing the panel or generating any PNGs. Use fresh output paths. Review the proposal and corrections before passing `plan.json` to a draft. See [repeat splits](skills/ui-split/SKILL.md#re-split-a-screen-and-check-repeatability) for the control and reuse checks.
+Use the same configured gallery across games. Name captures with `panel-add FILE --name "GAME · SCREEN.png"`. Open the history button beside **PS** or run `panel-history ID` to review source-bound production steps. For an earlier independent library, see [shared review and migration](skills/ui-split/SKILL.md#earlier-game-libraries). The catalog and native PNGs stay local after handoff.
+
+For a new analysis of a draft or a finished screen, `panel-plan PANEL_ID --record review.json > plan.json` sends the verified original to Codex and saves its recognition record without changing the panel layout or generating any PNGs. Use fresh output paths. Review the proposal and corrections before passing `plan.json` to a draft. See [repeat splits](skills/ui-split/SKILL.md#re-split-a-screen-and-check-repeatability) for the control and reuse checks.
 
 The CLI saves the complete layer plan before drawing. It generates up to three assets concurrently by default. Set `--workers N` from 1 to 6 to change that limit. Each asset appears in its planned position when ready. A plan can include up to 256 entries, including labels and repeated instances, with up to 64 distinct artworks.
 
@@ -55,9 +57,9 @@ To consolidate an existing generated scene, review the layers with `panel PANEL_
 | --- | --- |
 | `Cache/remote-library/library.sqlite3` | Local SQLite database for collection IDs, references, style prompts, reviews, frozen jobs and verification rounds |
 | `Cache/remote-styles/` | Original and promoted references, including inactive ones, and job-only edit originals under each style's `inputs/` |
-| `Cache/remote-panels/` | Imported UI originals and manually added PNGs |
+| `Cache/remote-panels/` | Imported UI originals, native component PNGs and manually added PNGs |
 | `Cache/temp-generated/` | Temporary originals returned by generation jobs |
-| `Cache/temp-splits/` | Generated components, rebuildable PSD layer previews, handoffs and ZIP exports |
+| `Cache/temp-splits/` | Rebuildable PSD previews, handoffs, ZIP exports and legacy PNGs still referenced by older panels |
 
 All storage locations are local. The prefixes describe retention. There is no automatic sync or purge. Stop the service before backing up all lasting folders or moving a library. Keep any temporary images or exports you still need. Removing a temporary file leaves its historical record. Keep private files outside Git.
 
