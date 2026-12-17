@@ -111,6 +111,38 @@ class PanelTests(unittest.TestCase):
                     self.assertEqual(preview.convert("RGBA").tobytes(), pixels.tobytes())
             self.assertEqual(get("part", panel["parts"][0]["id"]), self.renderer.assets[0])
 
+    def test_panel_thumbnails_use_verified_sources_without_loading_layers(self):
+        raw = BytesIO()
+        Image.new("RGB", (640, 320), "teal").save(raw, "PNG")
+        style = self.lib.create("示例", "")["id"]
+        ref = self.lib.add(style, raw.getvalue(), "商店.png")
+        linked = panels.from_image(self.lib, ref["id"])["id"]
+        self.execute()
+        document = panels.add(self.lib, toolkit.photoshop(self.lib, self.key), "商店.psd")["id"]
+        channel = Path(panels.get(self.lib, document, paths=True)["parts"][0]["path"])
+        channel.unlink()
+        with running(Server(self.lib, 0)) as port:
+            http = HTTPConnection("127.0.0.1", port, timeout=5)
+            self.addCleanup(http.close)
+
+            def thumb(key, status=200):
+                http.request("GET", "/api/panelthumb/" + key)
+                response = http.getresponse()
+                self.assertEqual(response.status, status)
+                data = response.read()
+                if status == 200:
+                    self.assertEqual(response.getheader("Content-Type"), "image/png")
+                    return Image.open(BytesIO(data)).convert("RGBA")
+
+            preview = thumb(linked)
+            self.assertEqual(preview.size, (144, 72))
+            self.assertEqual(preview.getpixel((0, 0)), (0, 128, 128, 255))
+            self.assertEqual(self.lib.read(ref), raw.getvalue())
+            self.assertEqual(thumb(self.key).tobytes(), thumb(document).tobytes())
+            self.assertFalse(channel.exists())
+            self.lib.path(ref).write_bytes(fixture())
+            thumb(linked, 400)
+
     def test_asset_thumbnail_uses_native_proportions_and_keeps_the_png(self):
         self.execute()
         panel = panels.get(self.lib, self.key)

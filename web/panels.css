@@ -1,3 +1,32 @@
+#screenActions{display:none;margin-left:auto;gap:8px}
+body:has(#splitter:not([hidden]) .screen) #screenActions{display:flex}
+#screenActions button{
+  padding:6px 12px;gap:6px;font-size:15px;font-weight:600;
+  background:#10253de6;border-color:#7bb8ea66;color:#d9edff;
+}
+#screenActions button:enabled:hover{background:#224d75;border-color:var(--accent)}
+#screenActions svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.screenTitle .fold{padding-left:8px}
+.screenThumb{
+  flex:none;display:grid;grid-template:100% / 100%;place-items:center;width:60px;height:36px;overflow:hidden;
+  border-radius:6px;box-shadow:0 0 0 1px #b0d6ff38;background:#081522;color:var(--dim);
+}
+.screenThumb img{width:100%;height:100%;min-height:0;min-width:0;object-fit:contain}
+@media(max-width:625px){
+  #screenActions{gap:5px}
+  #screenActions button{font-size:14px;padding:5px 8px;gap:3px}
+  .screenThumb{width:46px;height:30px}
+  .screenTitle .fold{padding-left:6px;gap:7px}
+}
+@media(max-width:475px){
+  body:has(#splitter:not([hidden]) .screen) .destinations a{width:clamp(64px,20vw,88px);padding-inline:3px;font-size:15px}
+  #screenActions button{padding-inline:6px}
+  #screenActions svg{display:none}
+  .screenTitle .screenId{flex-direction:column;gap:1px;font-size:13px;line-height:16px}
+  .screenTitle .screenId::before{font-size:9px;line-height:11px}
+  .screenTitle .fold{font-size:16px}
+  .screenThumb{width:38px;height:28px}
+}
 #splitter{
   overflow-anchor:none;
   min-height:calc(100dvh - var(--bar) + var(--fold-offset,0px));

@@ -35,8 +35,25 @@ const screens = new Map()
 const picker = $('#pick')
 const list = $('#screens')
 const splitter = $('#splitter')
+const foldAll = $('#foldAll'), openAll = $('#openAll')
 let running, version = 0
 const active = state => ['planning', 'generating'].includes(state)
+
+function updateFoldActions() {
+  foldAll.disabled = !list.querySelector('.fold[aria-expanded="true"]')
+  openAll.disabled = !list.querySelector('.fold[aria-expanded="false"]')
+}
+
+function setAllOpen(open) {
+  if (!open) {
+    foldOffset = 0
+    splitter.style.removeProperty('--fold-offset')
+  }
+  for (const screen of screens.values()) screen.setOpen(open)
+  updateFoldActions()
+}
+foldAll.onclick = () => setAllOpen(false)
+openAll.onclick = () => setAllOpen(true)
 
 // At the end of the list, keep the viewport from snapping up as a panel closes.
 let foldOffset = 0
@@ -90,6 +107,12 @@ function createScreen(summary) {
   find('.name').id = 'screen-' + id
   find('.name').textContent = stem.replace(/[-_]0\d+$/, '').trim() || stem
   find('.name').title = name
+  const thumbnail = find('.screenThumb img')
+  thumbnail.onerror = () => {
+    thumbnail.hidden = true
+    find('.screenThumb [data-icon]').hidden = false
+  }
+  thumbnail.src = '/api/panelthumb/' + id
   root.setAttribute('aria-labelledby', 'screen-' + id)
   body.id = 'screenBody-' + id
   fold.setAttribute('aria-controls', body.id)
@@ -119,11 +142,16 @@ function createScreen(summary) {
   }
   try { expanded(sessionStorage.getItem(foldKey) !== 'closed') }
   catch { expanded(true) }
+  function setOpen(open) {
+    if (open === !body.inert) return
+    expanded(open)
+    if (open) load()
+    else if (location.hash === '#' + id) history.replaceState(null, '', '/panels')
+  }
   fold.onclick = () => {
     if (!body.inert) preserveFoldPosition()
-    expanded(body.inert)
-    if (!body.inert) load()
-    else if (location.hash === '#' + id) history.replaceState(null, '', '/panels')
+    setOpen(body.inert)
+    updateFoldActions()
   }
   const title = find('.screenTitle')
   title.onclick = event => {
@@ -691,12 +719,13 @@ function createScreen(summary) {
     const neighbor = root.nextElementSibling || root.previousElementSibling
     const focused = root.contains(document.activeElement)
     root.remove()
+    updateFoldActions()
     if (focused) (neighbor?.querySelector('.fold') || $('#addScreen')).focus({preventScroll:true})
     foldOffset = 0
     splitter.style.removeProperty('--fold-offset')
   }
   list.append(root)
-  return {sync, remove}
+  return {sync, remove, setOpen}
 }
 
 export async function refresh(revealId) {
@@ -718,6 +747,7 @@ export async function refresh(revealId) {
     updates.push(screens.get(row.id).sync(row, row.id === revealId))
   }
   $('#addScreen').hidden = false
+  updateFoldActions()
   await Promise.all(updates)
 }
 

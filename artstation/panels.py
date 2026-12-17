@@ -68,6 +68,12 @@ def listing(library):
             FROM ui_panels p ORDER BY p.rowid DESC""")]
 
 
+def source_record(library, key):
+    """Reading a header thumbnail must not load layouts or rebuild missing PSD channels."""
+    with library.connect() as db:
+        return one(db, "SELECT id,image,sha,ext FROM ui_panels WHERE id=?", (key,))
+
+
 def source_bytes(library, panel):
     if panel["image"]:
         data = library.read(library.image(panel["image"]))

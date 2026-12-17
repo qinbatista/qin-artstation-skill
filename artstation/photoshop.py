@@ -106,18 +106,22 @@ def png(image):
     return stream.getvalue()
 
 
-def reference(raw):
+def reference_image(raw):
     doc = open_document(raw)
     if len(doc) and not doc[0].visible and doc[0].name in ("原图", "原图参考") and doc[0].bbox == (0, 0, *doc.size):
         image = pixels(doc[0])
         if image is not None:
-            return png(image)
+            return image
     merged = doc.topil()
     if merged is None or not merged.convert("RGBA").getchannel("A").getbbox():
         merged = doc.composite(ignore_preview=True)
     if merged is None:
         raise ValueError("无法读取 PSD 合成画面")
-    return png(merged.convert("RGBA"))
+    return merged.convert("RGBA")
+
+
+def reference(raw):
+    return png(reference_image(raw))
 
 
 def native_bytes(folder, item):

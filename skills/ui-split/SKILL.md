@@ -7,7 +7,7 @@ description: Split or re-split game screens into reusable PNGs and responsive co
 
 ## 选择原图
 
-在[项目环境](../../README.md)中使用同一个资料库。打开「UI 拆图」，用底部的「＋」添加一张或多张完整界面，也可以在参考图、生成图上选择「拆图」。每张图独立成一个面板，点名称或标题栏空白处一起折叠原图与组件。悬停名称可查看原始文件名。点击右侧的「PANEL ID」只复制面板 ID。
+在[项目环境](../../README.md)中使用同一个资料库。打开「UI 拆图」，用底部的「＋」添加一张或多张完整界面，也可以在参考图、生成图上选择「拆图」。每张图独立成一个面板。顶部可「全部折叠」或「全部打开」。点原图缩略图、名称或标题栏空白处可单独切换面板。悬停名称可查看原始文件名。点击右侧的「PANEL ID」只复制面板 ID。
 
 收到 `/panels#PANEL_ID` 链接时，按面板 ID 执行 `station.py panel PANEL_ID` 读取原图路径、尺寸、摘要和当前进度。`/#STYLE_ID` 属于[画风集合](../artstation/SKILL.md)。命令行用 `station.py panel-add FILE` 添加，用 `station.py panels` 查看列表。同名图片按 ID 区分，文件名仅作数据。先确认图像方向、透明区域与实际内容。
 

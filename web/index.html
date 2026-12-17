@@ -13,6 +13,14 @@
 <header class="toolbar">
   <nav class="destinations" aria-label="工作区"><a href="/" aria-current="page">画风库</a><a href="/panels">UI 拆图</a></nav>
   <small id="offline" role="status" hidden>已断开</small>
+  <div id="screenActions" role="group" aria-label="拆图面板">
+    <button id="foldAll" aria-controls="screens" disabled>
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m7 4 5 5 5-5M7 20l5-5 5 5"/></svg>全部折叠
+    </button>
+    <button id="openAll" aria-controls="screens" disabled>
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m7 9 5-5 5 5M7 15l5 5 5-5"/></svg>全部打开
+    </button>
+  </div>
 </header>
 <div id="gallery"></div>
 <main id="splitter" hidden>
@@ -23,7 +31,13 @@
 <template id="screen">
   <article class="panel screen">
     <header class="panelHeader screenTitle">
-      <h2><button class="fold" aria-expanded="true"><span class="name"></span></button></h2>
+      <h2><button class="fold" aria-expanded="true">
+        <span class="screenThumb" aria-hidden="true">
+          <img alt="" loading="lazy" decoding="async" draggable="false">
+          <span data-icon="image" hidden></span>
+        </span>
+        <span class="name"></span>
+      </button></h2>
       <button class="copyId screenId" data-label="Panel ID"></button>
       <button class="psd" title="下载分层 PSD" aria-label="下载 PSD">PS<span data-icon="download"></span></button>
     </header>

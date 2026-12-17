@@ -122,8 +122,8 @@ class Handler(BaseHTTPRequestHandler):
 
     do_GET = do_POST = dispatch
 
-    def thumbnail(self, data, edge=420):
-        image, extension = original(data)
+    def thumbnail(self, data, edge=420, *, document=False):
+        image = photoshop.reference_image(data) if document else original(data)[0]
         image.thumbnail((edge, edge), Image.Resampling.LANCZOS)
         stream = BytesIO()
         image.save(stream, "PNG")
@@ -137,9 +137,12 @@ class Handler(BaseHTTPRequestHandler):
             case "panel":
                 panel = panels.get(library, key)
                 return self.json(dict(panel, assemblyOrder=layers.assembly_order(panel)))
-            case "source":
-                panel = panels.get(library, key)
-                if panel["document"]:
+            case "source" | "panelthumb":
+                panel = panels.source_record(library, key)
+                if action == "panelthumb":
+                    with self.server.image_slots:
+                        return self.thumbnail(panels.source_bytes(library, panel), edge=144, document=layers.is_document(panel))
+                if layers.is_document(panel):
                     with self.server.image_slots:
                         return self.send_bytes(photoshop.reference(panels.source_bytes(library, panel)), "image/png")
                 content_type = "image/" + ("jpeg" if panel["ext"] == "jpg" else panel["ext"])
