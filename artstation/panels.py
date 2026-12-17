@@ -60,7 +60,7 @@ def from_image(library, image_id):
 def listing(library):
     with library.connect() as db:
         return [dict(r) for r in db.execute("""
-            SELECT p.id, p.name, p.width, p.height, p.ext, p.state, p.stop,
+            SELECT p.id, p.name, p.width, p.height, p.ext, p.sha, p.state, p.stop,
                    COALESCE((SELECT revision FROM ui_layouts WHERE panel=p.id),0) AS revision,
                    (SELECT count(*) FROM ui_parts WHERE panel=p.id) -
                    COALESCE((SELECT json_array_length(spec,'$.composedFrom')

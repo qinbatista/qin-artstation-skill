@@ -23,6 +23,10 @@
 .library .psd :is([data-icon],svg){width:17px;height:17px}
 .psd{color:#d9edff;border-color:#88ccfa55;background:#2d679955}
 .psd:enabled:hover{background:#2a69a3;border-color:var(--accent)}
+.panelMenu .delete:enabled:hover{background:#fc718328}
+.deletePanel .deletePreview p{font:14px/1.6 ui-monospace,monospace}
+.deletePanel .confirm{background:#922d40;border-color:#c34d5c;color:white}
+.deletePanel .confirm:enabled:hover{background:#ae3043}
 .sourceError{color:var(--danger)}
 #splitter.over .addPanel{border-color:var(--mint);color:var(--mint)}
 #splitter.over .screen{border-color:var(--mint)}

@@ -40,7 +40,7 @@
       "id": "split",
       "summary": "Full UI recognition, native generation and source-coordinate handoff.",
       "document": "skills/ai-index/structure.md",
-      "sources": ["artstation/panels.py", "artstation/photoshop.py", "artstation/layers.py", "artstation/exchange.py", "artstation/replay.py", "artstation/codex_panel.py", "artstation/toolkit.py", "artstation/splitting.py", "web/panels.js", "web/panels.css", "skills/ui-split"],
+      "sources": ["artstation/panels.py", "artstation/panel_cleanup.py", "artstation/photoshop.py", "artstation/layers.py", "artstation/exchange.py", "artstation/replay.py", "artstation/codex_panel.py", "artstation/toolkit.py", "artstation/splitting.py", "web/panels.js", "web/panels.css", "skills/ui-split"],
       "dependencies": [{"module":"library","reason":"Resolve original images and persist ordered components."}],
       "code_targets": [
         {"id":"process","file":"artstation/panels.py","symbol":"process","anchor":"def process(library, key, token, renderer, *, workers=3, plan=None):","summary":"Check the source plan, generate unique artwork concurrently and resume incomplete parts."},
@@ -49,6 +49,7 @@
         {"id":"codex","file":"artstation/codex_panel.py","symbol":"Codex.execute","anchor":"def execute(self, data, panel, prompt, planning):","summary":"Isolate a Codex plan or native image run."},
         {"id":"plan","file":"artstation/codex_panel.py","symbol":"Codex.analyze","anchor":"def analyze(self, data, panel, *, record=None):","summary":"Analyze a full source independently and record the prompt, proposal and aligned plan before generation."},
         {"id":"replay","file":"artstation/replay.py","symbol":"check","anchor":"def check(library, path):","summary":"Replay verified sources and PNGs in a fresh catalog and compare layer slots, controls and pixels."},
+        {"id":"delete-panel","file":"artstation/panel_cleanup.py","symbol":"delete_panel","anchor":"def delete_panel(library, key, request):","summary":"Delete one confirmed panel, transfer shared PNGs and remove its private files and records."},
         {"id":"assembly","file":"artstation/layers.py","symbol":"assembly_order","anchor":"def assembly_order(panel):","summary":"Plan background-first reveal steps in screen rows without changing PSD stacking."},
         {"id":"preview-layer","file":"artstation/toolkit.py","symbol":"preview_layer","anchor":"def preview_layer(library, key):","summary":"Render the preview with the same image placement and text pixels as the PSD."},
         {"id":"fixed-background","file":"artstation/toolkit.py","symbol":"fixed_background","anchor":"def fixed_background(library, panel, selection):","summary":"Combine reviewed static PNGs at PSD coordinates without sampling the reference. Keep placements and source art reversible."},

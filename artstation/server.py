@@ -200,6 +200,10 @@ class Handler(BaseHTTPRequestHandler):
                 return {"id": key}
             case "pausepanel":
                 return panels.pause(library, key)
+            case "deletepanel":
+                from .panel_cleanup import delete_panel
+                with self.server.export_slot:
+                    return delete_panel(library, key, body)
             case _:
                 result = gallery.change(library, action, key, body)
                 if action == "generate" and body.get("engine", "agent") != "agent":

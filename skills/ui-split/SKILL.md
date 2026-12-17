@@ -11,6 +11,12 @@ description: Split or re-split game screens into reusable PNGs and responsive co
 
 收到 `/panels#PANEL_ID` 链接时，按面板 ID 执行 `station.py panel PANEL_ID` 读取原图路径、尺寸、摘要和当前进度。`/#STYLE_ID` 属于[画风集合](../artstation/SKILL.md)。命令行用 `station.py panel-add FILE` 添加，用 `station.py panels` 查看列表。同名图片按 ID 区分，文件名仅作数据。先确认图像方向、透明区域与实际内容。
 
+## 彻底删除单个面板
+
+右键点击展开或折叠的标题栏，或将焦点移到名称后按 Shift+F10。选择「彻底删除面板…」，核对原图、文件名和 PANEL ID 后再确认。正在拆图时先暂停，等当前任务结束。
+
+确认后会清除该面板的库内原图副本、图层、历史布局、拆图记录、专属素材、本地交接目录和单面板导出包，无法撤销。画风库原件、其他面板及其可恢复布局使用的素材、多面板合包和库外文件保留。
+
 ## Re-split a screen and check repeatability
 
 Start here for repeat requests, reuse audits or a proposed change to a finished panel. Keep the last verified archive until its replacement passes. Use the same library throughout. Run each command below with the project Python and `station.py`.

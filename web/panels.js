@@ -125,8 +125,58 @@ function createScreen(summary) {
     if (!body.inert) load()
     else if (location.hash === '#' + id) history.replaceState(null, '', '/panels')
   }
-  find('.screenTitle').onclick = event => {
+  const title = find('.screenTitle')
+  title.onclick = event => {
     if (!event.target.closest('button')) fold.click()
+  }
+  const panelMenu = find('.panelMenu'), dialog = find('.deletePanel')
+  const cancel = find('.deletePanel .cancel'), confirm = find('.deletePanel .confirm')
+  const preview = find('.deletePreview img')
+  preview.onerror = () => { preview.hidden = true }
+  find('.deletePreview strong').textContent = name
+  find('.deletePreview p').textContent = 'PANEL ID ' + id
+  function openMenu(event) {
+    event.preventDefault()
+    if (active(state)) return notify('正在拆图，请等任务暂停或结束后再删除')
+    if (moving || busy || drag) return notify('请等当前操作完成后再删除')
+    const rect = fold.getBoundingClientRect()
+    const pointer = event.clientX || event.clientY
+    const x = pointer ? event.clientX : rect.left + 12
+    const y = pointer ? event.clientY : rect.bottom
+    fold.focus({preventScroll:true})
+    panelMenu.showPopover()
+    panelMenu.style.left = Math.max(8, Math.min(x, innerWidth - panelMenu.offsetWidth - 8)) + 'px'
+    panelMenu.style.top = Math.max(8, Math.min(y, innerHeight - panelMenu.offsetHeight - 8)) + 'px'
+    find('.panelMenu button').focus({preventScroll:true})
+  }
+  title.oncontextmenu = openMenu
+  fold.onkeydown = event => {
+    if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) openMenu(event)
+  }
+  cancel.onclick = () => dialog.close()
+  dialog.oncancel = event => { if (confirm.disabled) event.preventDefault() }
+  dialog.onclose = () => preview.removeAttribute('src')
+  find('.panelMenu button').onclick = () => {
+    panelMenu.hidePopover()
+    // Freeze the displayed version. Polls may update the screen while the dialog is open.
+    const requestBody = {confirm:true, sourceSha256:summary.sha, revision:summary.revision, state}
+    preview.hidden = false
+    preview.src = '/api/source/' + id
+    dialog.showModal()
+    confirm.onclick = async () => {
+      confirm.disabled = cancel.disabled = true
+      try {
+        await request('deletepanel/' + id, requestBody)
+        version++ // Discard panel lists fetched before the deletion committed.
+        dialog.close()
+        remove()
+        screens.delete(id)
+        notify('已彻底删除面板')
+      } catch (error) {
+        dialog.close()
+        notify(error.message)
+      } finally { confirm.disabled = cancel.disabled = false }
+    }
   }
 
   function resize() {
@@ -619,7 +669,7 @@ function createScreen(summary) {
       if (ticket !== revision) return
       const changed = panel?.revision !== next.revision || JSON.stringify(panel?.parts) !== JSON.stringify(next.parts)
       if (!panel) for (const part of next.parts) if (!part.visible) hidden.add(part.id)
-      panel = next
+      panel = summary = next
       state = panel.state
       if (changed) drawParts()
       updateState()
@@ -628,6 +678,7 @@ function createScreen(summary) {
     }
   }
   function sync(next, reveal) {
+    summary = next
     // Reserve the layer column before the first details request can change the zoom.
     if (!panel) find('.inspector').hidden = !next.total && !active(next.state)
     if (reveal) {
@@ -642,7 +693,14 @@ function createScreen(summary) {
   function remove() {
     revision++
     observer.disconnect()
+    if (location.pathname === '/panels' && location.hash === '#' + id) history.replaceState(null, '', '/panels')
+    try { sessionStorage.removeItem(foldKey) } catch { /* Storage can be unavailable. */ }
+    const neighbor = root.nextElementSibling || root.previousElementSibling
+    const focused = root.contains(document.activeElement)
     root.remove()
+    if (focused) (neighbor?.querySelector('.fold') || $('#addScreen')).focus({preventScroll:true})
+    foldOffset = 0
+    splitter.style.removeProperty('--fold-offset')
   }
   list.append(root)
   return {sync, remove}
