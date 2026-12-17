@@ -52,23 +52,22 @@ function updateFoldAction() {
 
 toggleAll.onclick = () => {
   const open = toggleAll.getAttribute('aria-expanded') === 'false'
-  if (!open) {
-    foldOffset = 0
-    splitter.style.removeProperty('--fold-offset')
-  }
+  setFoldOffset(0)
   for (const screen of screens.values()) screen.setOpen(open)
   updateFoldAction()
 }
 
 // At the end of the list, keep the viewport from snapping up as a panel closes.
 let foldOffset = 0
-function preserveFoldPosition() {
-  foldOffset = Math.max(0, window.scrollY)
-  splitter.style.setProperty('--fold-offset', foldOffset + 'px')
+function setFoldOffset(offset) {
+  foldOffset = Math.max(0, offset)
+  // Keep scroll changes local to the list instead of invalidating an inherited property on every layer.
+  splitter.style.minHeight = foldOffset ? `calc(var(--workspace-height) + ${foldOffset}px)` : ''
 }
 window.addEventListener('scroll', () => {
-  if (!splitter.hidden && window.scrollY < foldOffset) preserveFoldPosition()
+  if (!splitter.hidden && window.scrollY < foldOffset) setFoldOffset(window.scrollY)
 })
+window.addEventListener('resize', () => { if (foldOffset) setFoldOffset(0) })
 
 async function copy(id) {
   try { await navigator.clipboard.writeText(id); notify('已复制 ID') }
@@ -216,7 +215,7 @@ function createScreen(summary) {
     if (!open && location.hash === '#' + id) history.replaceState(null, '', '/panels')
   }
   fold.onclick = () => {
-    if (!body.inert) preserveFoldPosition()
+    if (!body.inert) setFoldOffset(window.scrollY)
     setOpen(body.inert, true)
     updateFoldAction()
   }
@@ -800,8 +799,7 @@ function createScreen(summary) {
     root.remove()
     updateFoldAction()
     if (focused) (neighbor?.querySelector('.fold') || $('#addScreen')).focus({preventScroll:true})
-    foldOffset = 0
-    splitter.style.removeProperty('--fold-offset')
+    setFoldOffset(0)
   }
   list.append(root)
   return {sync, remove, setOpen}

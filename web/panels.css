@@ -26,7 +26,8 @@ body:has(#splitter:not([hidden]) .screen) #toggleAll{display:flex}
 }
 #splitter{
   overflow-anchor:none;
-  min-height:calc(100dvh - var(--bar) + var(--fold-offset,0px));
+  --workspace-height:calc(100dvh - var(--bar));
+  min-height:var(--workspace-height);
 }
 
 /* Keep the header at its natural height while only the canvas row opens. */
