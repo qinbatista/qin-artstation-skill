@@ -5,6 +5,8 @@ description: Split or re-split game screens into reusable PNGs and responsive co
 
 # UI 拆图
 
+On first use in a Git installation, run `python3 -IB "../../scripts/companion_update.py" qin-artstation-skill` relative to this Skill folder. Skip offline, read-only or no-update tasks. Reopen this file on `updated`. Continue locally if unavailable.
+
 ## Shared gallery for every game
 
 Run the selected Qin Artstation checkout's own Python and `station.py` even when another game or Skill starts the job. Use its configured library for all production panels. Keep disposable test libraries isolated. Never silently create a per-game catalog or point a production runner at a task cache. A game may keep its own install and export copies. The shared **UI 拆图** page must contain the full source, original material files and the production history.

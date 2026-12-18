@@ -1,6 +1,8 @@
 # Qin Artstation
 
-[Version 1.0.0](VERSION)
+[Version 1.1.0](VERSION)
+
+Git installations [check for updates](scripts/companion_update.py) on first Skill use each local day. Qin Unity and direct Skill use share one check. A new commit on the official `main` advances a clean checkout by fast-forward only. Unchanged or offline installations keep working locally. Set `QIN_SKILLS_OFFLINE=1` to skip checks.
 
 A local gallery for named visual styles. Collect images, generate by collection ID, compare results and export editable layers. Each installation starts empty. The interface is in Simplified Chinese.
 

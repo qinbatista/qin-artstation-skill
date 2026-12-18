@@ -89,9 +89,10 @@
       "id":"verification",
       "summary":"Runtime tests, setup and portable guidance.",
       "document":"skills/ai-index/verification.md",
-      "sources":["skills/testing-skill", "skills/ai-index", "README.md", "VERSION", "AGENTS.md", "LICENSE", "requirements.txt", ".gitignore"],
+      "sources":["skills/testing-skill", "skills/ai-index", "README.md", "VERSION", "AGENTS.md", "LICENSE", "requirements.txt", ".gitignore", "scripts/companion_update.py"],
       "dependencies":[{"module":"interface","reason":"Verify the same routes used by the gallery."}],
-      "code_targets":[{"id":"native","file":"skills/testing-skill/tests/test_panels.py","symbol":"PanelTests.test_native_art_and_placement","anchor":"def test_native_art_and_placement(self):","summary":"Verify native texture identity, manifest, UXML, USS and PSD."},
+      "code_targets":[{"id":"daily-update","file":"scripts/companion_update.py","symbol":"check_daily","anchor":"def check_daily(root, name, *, cloned=False):","summary":"Share the first-use check across gallery and UI Split."},
+        {"id":"native","file":"skills/testing-skill/tests/test_panels.py","symbol":"PanelTests.test_native_art_and_placement","anchor":"def test_native_art_and_placement(self):","summary":"Verify native texture identity, manifest, UXML, USS and PSD."},
         {"id":"roundtrip","file":"skills/testing-skill/tests/test_station.py","symbol":"StationTests.test_source_canvas_roundtrip","anchor":"def test_source_canvas_roundtrip(self):","summary":"Compare reopened layers and reconstructed pixels with the exact source."}]
     }
   ]
