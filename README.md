@@ -1,5 +1,7 @@
 # Qin Artstation
 
+[Version 1.0.0](VERSION)
+
 A local gallery for named visual styles. Collect images, generate by collection ID, compare results and export editable layers. Each installation starts empty. The interface is in Simplified Chinese.
 
 ## Run locally

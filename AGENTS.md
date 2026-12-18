@@ -1,5 +1,7 @@
 # Qin Artstation
 
+The gallery, Artstation and UI Split share one release. Keep catalog schema and artwork revisions independent. Use [VERSION](VERSION) as the release number. For each release, update it and the [README](README.md) label together. Increment the patch for fixes, the minor for compatible features or the major for breaking changes. Verify the two values match before pushing.
+
 This standalone repository owns a local style library, generation handoffs and image splitting. Start at the [project index](skills/ai-index/SKILL.md). Read only the route for the requested task.
 
 - This project is exempt from company-wide skills and Git workflows. Commit directly to `main` and push to `origin/main` unless the user explicitly requests a different workflow.
