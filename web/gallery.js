@@ -15,7 +15,10 @@ const markup = `<div class="library">
 <template id="collection">
   <article class="panel">
     <div class="panelHeader">
-      <h2><button class="fold" aria-expanded="true"><span class="name"></span></button></h2>
+      <h2><button class="fold" aria-expanded="false">
+        <span data-icon="chevron"></span><span class="name"></span>
+        <span class="referenceCount"></span><span class="recordCount"></span>
+      </button></h2>
       <button class="copyId copyStyle" data-label="Style ID"></button>
       <button class="options plain square" aria-label="集合操作" title="集合操作"><span data-icon="more"></span></button>
       <div class="menu" popover>
@@ -23,15 +26,14 @@ const markup = `<div class="library">
         <button class="delete"><span data-icon="trash"></span>删除</button>
       </div>
     </div>
-    <div class="body">
+    <div class="body" hidden>
       <div class="referenceRow" role="group" aria-label="参考图">
-        <div class="sources"></div>
+        <div class="strip"><div class="sources"></div></div>
         <button class="dropbox" aria-label="添加参考图"><span data-icon="plus"></span></button>
       </div>
-      <details class="records" hidden>
-        <summary><span data-icon="chevron"></span>生成记录<span class="recordCount"></span></summary>
+      <div class="records" hidden>
         <div class="strip" role="group" aria-label="生成记录"><div class="results"></div></div>
-      </details>
+      </div>
     </div>
   </article>
 </template>
@@ -246,10 +248,13 @@ export function mountGallery(host, adapter) {
       ${item.inputs?.length ? '<small class="badge inputError" hidden>素材缺失</small>' : ''}${actions}</div></div>`
   }
   function syncArrows(row) {
-    const end = row.scrollWidth - row.clientWidth
-    const overflow = row.childElementCount > 1 && end > 1
-    row.previousElementSibling.hidden = !overflow || row.scrollLeft < 1
-    row.nextElementSibling.hidden = !overflow || end - row.scrollLeft < 1
+    const back = row.previousElementSibling
+    const next = row.nextElementSibling
+    // Measure against the whole strip so the controls never cause their own overflow.
+    const overflow = row.scrollWidth > row.parentElement.clientWidth + 1
+    back.hidden = next.hidden = !overflow
+    back.disabled = row.scrollLeft < 1
+    next.disabled = row.scrollWidth - row.clientWidth - row.scrollLeft < 1
     row.tabIndex = overflow ? 0 : -1
   }
   const stripSizes = new ResizeObserver(entries => {
@@ -295,7 +300,7 @@ export function mountGallery(host, adapter) {
         }
       }
     }
-    if (row.classList.contains('rail')) syncArrows(row)
+    syncArrows(row)
   }
   function createPanel(id) {
     const root = $('#collection').content.firstElementChild.cloneNode(true)
@@ -307,8 +312,8 @@ export function mountGallery(host, adapter) {
     const sources = find('.sources')
     const records = find('.records')
     const results = find('.results')
-    const key = 'artstation.fold.' + id + '.refs'
-    let style, historyRequest = 0
+    const count = find('.recordCount')
+    let style, stage = 'closed', historyRequest = 0
 
     root.dataset.style = id
     root.tabIndex = -1
@@ -319,6 +324,7 @@ export function mountGallery(host, adapter) {
     fold.setAttribute('aria-controls', body.id)
     menu.id = 'actions-' + id
     setupMenu(find('.options'), menu)
+    setupStrip(sources)
     setupStrip(results)
     const copyStyle = find('.copyStyle')
     copyStyle.textContent = id
@@ -328,35 +334,42 @@ export function mountGallery(host, adapter) {
     find('.rename').onclick = () => editor(style)
     find('.delete').onclick = () => confirmDelete(style)
 
-    function setExpanded(expanded) {
-      fold.setAttribute('aria-expanded', expanded)
-      body.hidden = !expanded
-      if (!expanded) records.open = false
-      try { sessionStorage.setItem(key, expanded ? 'open' : 'closed') }
-      catch { /* Storage can be unavailable in private browsing. */ }
+    function nextStage() {
+      if (stage === 'closed') return 'references'
+      if (stage === 'references' && style.latest) return 'history'
+      return 'closed'
     }
-    try { setExpanded(sessionStorage.getItem(key) !== 'closed') }
-    catch { setExpanded(true) }
+    function setStage(next) {
+      const wasHistory = stage === 'history'
+      stage = next
+      body.hidden = stage === 'closed'
+      records.hidden = stage !== 'history'
+      fold.setAttribute('aria-expanded', String(!body.hidden))
+      const action = {references:'展开图集', history:'展开生成记录', closed:'收起图集'}[nextStage()]
+      fold.title = action
+      fold.setAttribute('aria-label', style.name + '，' + action)
+      if (wasHistory || !records.hidden) renderHistory()
+    }
     find('.panelHeader').onclick = event => {
-      if (event.target === event.currentTarget || fold.contains(event.target)) setExpanded(body.hidden)
+      if (!event.target.closest('.copyId, .options, .menu')) setStage(nextStage())
     }
 
     function renderSources() {
       const selected = style.references.filter(i => i.active)
-      sources.hidden = !selected.length
+      find('.referenceCount').textContent = selected.length + ' 张'
+      sources.parentElement.hidden = !selected.length
       renderCards(sources, selected)
     }
 
     const renderHistory = guard(async () => {
       const request = ++historyRequest
-      if (!records.open) return renderCards(results, [])
+      if (records.hidden) return renderCards(results, [])
       const outputs = settings.jobHistory
         ? await api('results/' + id)
         : (await api('style/' + id)).images.filter(i => i.kind === 'generated').reverse()
-      if (!records.open || request !== historyRequest) return
+      if (records.hidden || request !== historyRequest) return
       renderCards(results, outputs)
     })
-    records.ontoggle = renderHistory
     sources.oncontextmenu = event => {
       const thumb = event.target.closest('[data-view]')
       if (thumb) { event.preventDefault(); thumb.click() }
@@ -386,17 +399,19 @@ export function mountGallery(host, adapter) {
         bindIdentity(copyStyle, {type:'style', name:style.name, id, notify})
       }
       if (JSON.stringify(previous?.references) !== JSON.stringify(style.references)) renderSources()
-      records.hidden = !style.latest
-      if (previous?.resultCount !== style.resultCount) find('.recordCount').textContent = style.resultCount || ''
-      if (records.hidden) records.open = false
-      if (records.open && (previous?.latest !== style.latest || previous?.resultCount !== style.resultCount)) renderHistory()
+      if (previous?.name !== style.name || previous?.latest !== style.latest || previous?.resultCount !== style.resultCount) {
+        count.hidden = !style.latest
+        count.textContent = style.resultCount ? '生成记录 ' + style.resultCount : '生成记录'
+        setStage(stage === 'history' && !style.latest ? 'references' : stage)
+      }
     }
     function reveal() {
-      setExpanded(true)
+      if (stage === 'closed') setStage('references')
       root.scrollIntoView({block:'nearest'})
       root.focus({preventScroll:true})
     }
     function remove() {
+      stripSizes.unobserve(sources)
       stripSizes.unobserve(results)
       root.remove()
     }
@@ -657,7 +672,8 @@ export function mountGallery(host, adapter) {
   $('#help').onclick = () => popup('使用指南', `
     <p>点底部的＋新建集合。点集合内的＋选图，也可以拖入或粘贴。</p>
     <p>点击标题栏右侧的 Style ID 即可复制画风 ID。</p>
-    <p>点击「生成记录」展开，再点一次收起。鼠标移到生成图上查看原图，点「⋯」查看步骤与提示词或删除文件。</p>
+    <p>点标题栏或图集名展开素材，再点显示下方的生成记录，第三次收起。没有记录时，第二次就会收起。</p>
+    <p>鼠标移到生成图上查看原图，点「⋯」查看步骤与提示词或删除文件。</p>
     <p>打开图片，点「拆图」处理 UI 素材。</p>`)
 
   function panelAt(event) {

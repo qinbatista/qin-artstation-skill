@@ -1,6 +1,6 @@
 # Qin Artstation
 
-[Version 1.1.1](VERSION)
+[Version 1.1.2](VERSION)
 
 Git installations [check for updates](scripts/companion_update.py) on first Skill use each local day. Qin Unity and direct Skill use share one check. A new commit on the official `main` advances a clean checkout by fast-forward only. Unchanged or offline installations keep working locally. Set `QIN_SKILLS_OFFLINE=1` to skip checks.
 
@@ -20,11 +20,11 @@ On Windows, create the environment with `py -3.12 -m venv .venv` and use `.venv\
 
 ## First collection
 
-Each collection fills one row. Compact reference thumbnails wrap above a smaller, expandable history strip. Click a thumbnail to inspect the full image.
+Collections start collapsed. Click a name or its header once to show the references, again to show a row of smaller results beneath them and a third time to close the collection. A collection without results closes on the second click. Each row scrolls horizontally on its own.
 
 1. Click **＋** at the bottom of the page, give the collection any nonblank name and choose **创建**. Each collection has its own permanent style ID, even when names repeat. Use **＋** beside the reference thumbnails to select one or more PNG, JPEG or WebP files. You can also drop files onto the collection or focus it and paste. Original bytes are preserved.
 2. Click **Style ID** beside **⋯** on the right to copy the exact collection ID as plain text. Paste it into Codex or Claude in this repository along with your request. If the server uses `--cache`, give the assistant the same library path. Click **Panel ID** on the right in the UI workspace to copy just the panel ID.
-3. Click anywhere in the collection header except the ID and **⋯** to fold or unfold the panel. Click **生成记录** to see completed images, newest first. Click it again to close the strip. Hover over a result to see its original or selected references. Move away to restore the result. The thumbnail’s **⋯** menu offers **步骤与提示词** and **删除文件**. Touch and keyboard users can switch images there manually. The record lets you switch between versions of the same edit original in this collection. Open the image itself to split, download or promote it.
+3. The second header click loads completed images, newest first. The ID and **⋯** have independent actions. Hover over a result to see its original or selected references. Move away to restore the result. The thumbnail’s **⋯** menu offers **步骤与提示词** and **删除文件**. Touch and keyboard users can switch images there manually. The record lets you switch between versions of the same edit original in this collection. Open the image itself to split, download or promote it.
 4. The header’s **⋯** menu offers **重命名** and **删除**. Renaming keeps the ID. Confirming deletion removes the collection from the gallery and CLI list while preserving its files, job records and linked UI panels. Ask Codex or Claude to revise a reference using its style ID and original filename. For an approved revision, **替换原参考图** retires the old image. Use `update STYLE_ID --revision N --enable IMAGE_ID` to restore it. The page menu holds storage and help.
 5. Open a reference to see its filename and pixel dimensions above the image. Use the download icon for the original file or the trash icon to remove it from the collection. Removal keeps the original and past jobs. Adding the same file again restores the reference.
 6. Choose **拆图** on a reference thumbnail or in a generated image preview, or use **＋** at the bottom of [UI 拆图](http://127.0.0.1:8765/panels) to add one or more screenshots. Each image gets its own panel. Click its name to fold the image and its component list together. You can also drop or paste screenshots without creating a collection.

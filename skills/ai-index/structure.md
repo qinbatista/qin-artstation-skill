@@ -1,6 +1,6 @@
 # Implementation routes
 
-The [gallery layout](../../web/app.css) keeps one collection per row at every width. Within a collection, `.referenceRow` wraps above the smaller `.rail` history strip. The [UI Split grid](../../web/panels.css) uses compact material previews. Thumbnail sizing does not change original images or PSD coordinates.
+The [gallery layout](../../web/app.css) keeps one collection per row at every width. The header cycles from closed to references to history and back to closed. Collections without results skip history. The second click keeps the single reference row visible and adds smaller images underneath. Both strips use `setupStrip` and scroll independently. The [UI Split grid](../../web/panels.css) uses compact material previews. Thumbnail sizing does not change original images or PSD coordinates.
 
 Both `/` and `/panels` serve [the same page](../../web/index.html). [Workspace navigation](../../web/app.js) selects the visible view, routes file imports and schedules refreshes. [Shared helpers](../../web/common.js) handle API calls, icons and notifications.
 

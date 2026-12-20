@@ -124,7 +124,15 @@ main{--panel-gap:8px;--add-height:42px;width:min(92.8%,1632px);margin:auto;paddi
 #splitter{--panel-gap:8px}
 .panelList{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--panel-gap)}
 #collections .panelHeader button:is(.fold,.options){min-height:36px}
-#collections .panelHeader .fold{padding:4px 10px}
+#collections .panelHeader .fold{padding:4px 10px;gap:8px}
+#collections .fold :is([data-icon=chevron],svg){width:15px;height:15px;color:var(--dim)}
+#collections .fold[aria-expanded=false] [data-icon=chevron]{transform:rotate(-90deg)}
+#collections .fold:is(:hover,:focus-visible) .name{color:var(--accent)}
+#collections :is(.referenceCount,.recordCount){
+  flex:none;font-size:12px;font-weight:450;font-variant-numeric:tabular-nums;color:var(--dim);
+}
+#collections .recordCount{border-left:1px solid var(--edge);padding-left:8px}
+#collections .panel:has(.records:not([hidden])) .recordCount{color:var(--mint)}
 #collections .options{width:36px}
 #collections .copyId{font-size:13px;gap:6px}
 #collections .copyId::before{font-size:10px}
@@ -153,19 +161,7 @@ main{--panel-gap:8px;--add-height:42px;width:min(92.8%,1632px);margin:auto;paddi
 .fold{font:inherit;min-width:0;justify-content:flex-start;gap:9px;padding:6px 14px}
 .panelHeader .name{overflow:hidden;text-overflow:ellipsis;transition:color .14s}
 .panelHeader :is(.name,.copyId):active{color:var(--accent);transition:none}
-.records{position:relative;margin:0;border-top:1px solid #8ebce02b;background:var(--panel-footer)}
-.records[open]{--label-width:116px;padding-left:var(--label-width)}
-.records[open] summary{position:absolute;inset:0 auto 0 0;width:var(--label-width)}
-.records summary{
-  display:flex;align-items:center;gap:5px;min-height:30px;padding:0 9px;font-size:13px;white-space:nowrap;
-  color:#a7bcd4;font-weight:500;list-style:none;
-}
-.records summary::-webkit-details-marker{display:none}
-.records summary:active{color:var(--ink)}
-.records summary:focus-visible{outline-offset:-3px}
-.records:not([open]) [data-icon=chevron]{transform:rotate(-90deg)}
-.recordCount{color:var(--dim);font-size:12px;font-variant-numeric:tabular-nums}
-.library .records summary :is([data-icon],svg){width:15px;height:15px}
+.records{margin:0;border-top:1px solid #8ebce02b;background:var(--panel-footer)}
 .addPanel{
   width:100%;min-height:var(--add-height);margin-top:var(--panel-gap);border:1px dashed #97cdff66;border-radius:14px;
   color:#b6dcff;background:#122b44a3;
@@ -181,25 +177,23 @@ main:not([hidden]) #screens:empty ~ .addPanel::after{content:"添加 UI 原图"}
 .panel .body{container-type:inline-size}
 .referenceRow{
   --tile-height:clamp(48px,14cqi,70px);
-  display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 8px;
+  display:flex;align-items:center;gap:6px;padding:6px 8px;
 }
-.sources{display:contents}
-.strip{position:relative}
+.strip{display:flex;align-items:center;gap:4px;min-width:0}
 .rail{
-  --tile-height:clamp(36px,8cqi,42px);
-  display:flex;gap:6px;padding:4px 8px;overflow-x:auto;overscroll-behavior-x:contain;
-  scroll-snap-type:x proximity;scroll-padding-inline:8px;
-  scrollbar-width:thin;scrollbar-color:#6191be80 transparent;
+  display:flex;min-width:0;gap:6px;overflow-x:auto;overscroll-behavior-x:contain;
+  scroll-snap-type:x proximity;
+  scrollbar-width:none;
 }
+.records .strip{--tile-height:clamp(36px,8cqi,42px);margin-inline:8px;padding-block:6px}
 .rail:focus-visible{outline-offset:-3px}
 .rail>.card{scroll-snap-align:start}
 .strip .step{
-  position:absolute;top:50%;transform:translateY(-50%);z-index:1;width:28px;height:28px;min-height:0;
-  border-radius:50%;border-color:#b0d9ff99;background:#081a30eb;color:white;box-shadow:0 2px 9px #0006;
+  flex:none;width:24px;height:var(--tile-height);min-height:32px;
+  border:0;border-radius:5px;background:transparent;color:var(--accent);
 }
-.strip .step:hover{background:#165ba6;border-color:#b0d9ff}
-.strip .back{left:5px}
-.strip .next{right:5px}
+.strip .step:enabled:hover{background:var(--hover);color:var(--ink)}
+.strip .step:disabled{opacity:.3}
 .step svg{width:21px;height:21px;transform:rotate(-90deg)}
 .back svg{transform:rotate(90deg)}
 @media(prefers-reduced-motion:no-preference){.rail{scroll-behavior:smooth}}
@@ -247,13 +241,12 @@ main:not([hidden]) #screens:empty ~ .addPanel::after{content:"添加 UI 原图"}
   flex:none;width:38px;min-height:0;height:var(--tile-height);border-radius:6px;
   padding:0;border:1px dashed var(--edge);background:#acccff08;color:var(--accent);font-size:16px
 }
-.sources[hidden]+.dropbox{width:100%;height:60px}
+.referenceRow .strip[hidden]+.dropbox{width:100%;height:60px}
 .library .dropbox [data-icon],.library .dropbox svg{width:20px;height:20px}
 @container (max-width:420px){
   .referenceRow{gap:5px;padding:6px}
   .dropbox{width:32px}
-  .records[open]{--label-width:108px}
-  .records[open] summary{padding-inline:6px}
+  .records .strip{margin-inline:6px}
 }
 .dropbox:enabled:hover,.panel.dragging .dropbox{border-color:var(--mint);color:var(--mint);background:#8ce3bc0c}
 
@@ -357,6 +350,7 @@ footer{justify-content:flex-end;flex-wrap:wrap;margin-top:18px}
   main{width:calc(100% - 32px)}
 }
 @media(max-width:625px){
+  #collections :is(.referenceCount,.recordCount){display:none}
   :root{--bar:56px}
   .toolbar{padding-inline:12px}
   .destinations{gap:2px;padding:3px}
