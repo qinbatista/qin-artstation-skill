@@ -1,6 +1,6 @@
 # Qin Artstation
 
-[Version 1.1.3](VERSION)
+[Version 1.1.4](VERSION)
 
 Git installations [check for updates](scripts/companion_update.py) on first Skill use each local day. Qin Unity and direct Skill use share one check. A new commit on the official `main` advances a clean checkout by fast-forward only. Unchanged or offline installations keep working locally. Set `QIN_SKILLS_OFFLINE=1` to skip checks.
 
@@ -20,7 +20,7 @@ On Windows, create the environment with `py -3.12 -m venv .venv` and use `.venv\
 
 ## First collection
 
-Click a collection name or its header to open or close it. When the collection has results, a number appears beside its name while open. Click the number to show or hide the smaller result images below the references. Each row scrolls horizontally on its own.
+Click a collection name or its header to open the references. If the collection has results, a plain number appears on the right. Click it to show or hide the smaller result images below the references. The number has a border only while results are visible. Closing the collection resets both rows. Each row scrolls horizontally on its own.
 
 1. Click **＋** at the bottom of the page, give the collection any nonblank name and choose **创建**. Each collection has its own permanent style ID, even when names repeat. Use **＋** beside the reference thumbnails to select one or more PNG, JPEG or WebP files. You can also drop files onto the collection or focus it and paste. Original bytes are preserved.
 2. Click the copy icon beside **⋯** on the right to copy the exact collection ID as plain text. Paste it into Codex or Claude in this repository along with your request. If the server uses `--cache`, give the assistant the same library path. Click **Panel ID** on the right in the UI workspace to copy just the panel ID.

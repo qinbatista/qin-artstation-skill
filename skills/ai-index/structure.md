@@ -1,6 +1,6 @@
 # Implementation routes
 
-The [gallery layout](../../web/app.css) keeps one collection per row at every width. The header toggles the reference row. Only open collections with results show a numeric button next to their name. That button independently toggles the smaller history row. Closing the collection resets history. Both strips use `setupStrip` and scroll independently. The [UI Split grid](../../web/panels.css) uses compact material previews. Thumbnail sizing does not change original images or PSD coordinates.
+The [gallery layout](../../web/app.css) keeps one collection per row at every width. The header toggles the reference row. Open collections with results show a plain count on the right before the copy icon. Its `aria-expanded` state controls the border and reflects whether the smaller history row is visible. Closing the collection resets history. Both strips use `setupStrip` and scroll independently. The [UI Split grid](../../web/panels.css) uses compact material previews. Thumbnail sizing does not change original images or PSD coordinates.
 
 Both `/` and `/panels` serve [the same page](../../web/index.html). [Workspace navigation](../../web/app.js) selects the visible view, routes file imports and schedules refreshes. [Shared helpers](../../web/common.js) handle API calls, icons and notifications.
 
