@@ -1,6 +1,6 @@
 # Qin Artstation
 
-[Version 1.1.0](VERSION)
+[Version 1.1.1](VERSION)
 
 Git installations [check for updates](scripts/companion_update.py) on first Skill use each local day. Qin Unity and direct Skill use share one check. A new commit on the official `main` advances a clean checkout by fast-forward only. Unchanged or offline installations keep working locally. Set `QIN_SKILLS_OFFLINE=1` to skip checks.
 
@@ -19,6 +19,8 @@ python3 -m venv .venv
 On Windows, create the environment with `py -3.12 -m venv .venv` and use `.venv\Scripts\python.exe` for both commands. Open [the gallery](http://127.0.0.1:8765). Use `serve --port 8766` to change ports. Press Ctrl+C to stop. The server binds to IPv4 loopback only. Use a trusted local account.
 
 ## First collection
+
+Each collection fills one row. Compact reference thumbnails wrap above a smaller, expandable history strip. Click a thumbnail to inspect the full image.
 
 1. Click **＋** at the bottom of the page, give the collection any nonblank name and choose **创建**. Each collection has its own permanent style ID, even when names repeat. Use **＋** beside the reference thumbnails to select one or more PNG, JPEG or WebP files. You can also drop files onto the collection or focus it and paste. Original bytes are preserved.
 2. Click **Style ID** beside **⋯** on the right to copy the exact collection ID as plain text. Paste it into Codex or Claude in this repository along with your request. If the server uses `--cache`, give the assistant the same library path. Click **Panel ID** on the right in the UI workspace to copy just the panel ID.

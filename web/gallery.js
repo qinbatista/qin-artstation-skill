@@ -25,11 +25,11 @@ const markup = `<div class="library">
     </div>
     <div class="body">
       <div class="referenceRow" role="group" aria-label="参考图">
-        <div class="strip"><div class="sources"></div></div>
+        <div class="sources"></div>
         <button class="dropbox" aria-label="添加参考图"><span data-icon="plus"></span></button>
       </div>
       <details class="records" hidden>
-        <summary><span data-icon="chevron"></span>生成记录</summary>
+        <summary><span data-icon="chevron"></span>生成记录<span class="recordCount"></span></summary>
         <div class="strip" role="group" aria-label="生成记录"><div class="results"></div></div>
       </details>
     </div>
@@ -144,12 +144,6 @@ export function mountGallery(host, adapter) {
     }
   }
 
-  function galleryShape(images) {
-    if (!images.length || images.some(i => !i.width || !i.height)) return ''
-    if (images.every(i => i.width >= i.height * 1.55)) return 'wide'
-    if (images.every(i => i.width < i.height * .81)) return 'tall'
-    return ''
-  }
   function inputPreview(job, id) {
     return adapter.inputPreview?.(job, id) || '/api/input/' + job + '?image=' + id
   }
@@ -242,13 +236,13 @@ export function mountGallery(host, adapter) {
   function card(item) {
     const generated = item.kind === 'generated'
     const disabled = !item.active ? '<small class="badge">已停用</small>' : ''
-    const ratio = `${item.width || 16}/${item.height || 9}`
-    const thumb = item.available ? `<button class="thumb" style="--ratio:${ratio}" data-view="${item.id}" data-job="${item.job || ''}" title="${item.inputs ? '' : esc(item.name)}" aria-label="预览 ${esc(item.name)}">
+    const ratio = item.width && item.height ? item.width / item.height : 1
+    const thumb = item.available ? `<button class="thumb" data-view="${item.id}" data-job="${item.job || ''}" title="${item.inputs ? '' : esc(item.name)}" aria-label="预览 ${esc(item.name)}">
       <img alt="${esc(item.name)}" src="${esc(item.preview || '/api/thumb/' + item.id)}" loading="lazy" decoding="async">${disabled}</button>`
-      : `<div class="missing thumb" style="--ratio:${ratio}">文件已清理<small>${esc(item.name)}</small></div>`
+      : `<div class="missing thumb">文件已清理<small>${esc(item.name)}</small></div>`
     const actions = generated ? resultActions(item) : item.available
       ? `<button data-split="${item.id}" class="square" title="拆图" aria-label="拆图 ${esc(item.name)}">${icon('split')}</button>` : ''
-    return `<div class="card"><div class="media">${thumb}
+    return `<div class="card" style="--ratio:${ratio}"><div class="media">${thumb}
       ${item.inputs?.length ? '<small class="badge inputError" hidden>素材缺失</small>' : ''}${actions}</div></div>`
   }
   function syncArrows(row) {
@@ -271,8 +265,7 @@ export function mountGallery(host, adapter) {
       button.innerHTML = icon('chevron')
       button.onclick = event => {
         event.stopPropagation()
-        const step = row.children[1].offsetLeft - row.children[0].offsetLeft
-        row.scrollBy({left:direction * step * Math.max(1, Math.floor(row.clientWidth / step))})
+        row.scrollBy({left:direction * row.clientWidth * .9})
       }
       return button
     }
@@ -281,10 +274,7 @@ export function mountGallery(host, adapter) {
     row.onscroll = () => syncArrows(row)
     stripSizes.observe(row)
   }
-  function renderStrip(row, images) {
-    const shape = galleryShape(images)
-    row.classList.toggle('wide', shape === 'wide')
-    row.classList.toggle('tall', shape === 'tall')
+  function renderCards(row, images) {
     row.innerHTML = images.map(card).join('')
     images.forEach((item, index) => {
       const card = row.children[index]
@@ -305,7 +295,7 @@ export function mountGallery(host, adapter) {
         }
       }
     }
-    syncArrows(row)
+    if (row.classList.contains('rail')) syncArrows(row)
   }
   function createPanel(id) {
     const root = $('#collection').content.firstElementChild.cloneNode(true)
@@ -329,7 +319,6 @@ export function mountGallery(host, adapter) {
     fold.setAttribute('aria-controls', body.id)
     menu.id = 'actions-' + id
     setupMenu(find('.options'), menu)
-    setupStrip(sources)
     setupStrip(results)
     const copyStyle = find('.copyStyle')
     copyStyle.textContent = id
@@ -354,18 +343,18 @@ export function mountGallery(host, adapter) {
 
     function renderSources() {
       const selected = style.references.filter(i => i.active)
-      sources.parentElement.hidden = !selected.length
-      renderStrip(sources, selected)
+      sources.hidden = !selected.length
+      renderCards(sources, selected)
     }
 
     const renderHistory = guard(async () => {
       const request = ++historyRequest
-      if (!records.open) return renderStrip(results, [])
+      if (!records.open) return renderCards(results, [])
       const outputs = settings.jobHistory
         ? await api('results/' + id)
         : (await api('style/' + id)).images.filter(i => i.kind === 'generated').reverse()
       if (!records.open || request !== historyRequest) return
-      renderStrip(results, outputs)
+      renderCards(results, outputs)
     })
     records.ontoggle = renderHistory
     sources.oncontextmenu = event => {
@@ -398,6 +387,7 @@ export function mountGallery(host, adapter) {
       }
       if (JSON.stringify(previous?.references) !== JSON.stringify(style.references)) renderSources()
       records.hidden = !style.latest
+      if (previous?.resultCount !== style.resultCount) find('.recordCount').textContent = style.resultCount || ''
       if (records.hidden) records.open = false
       if (records.open && (previous?.latest !== style.latest || previous?.resultCount !== style.resultCount)) renderHistory()
     }
@@ -407,7 +397,6 @@ export function mountGallery(host, adapter) {
       root.focus({preventScroll:true})
     }
     function remove() {
-      stripSizes.unobserve(sources)
       stripSizes.unobserve(results)
       root.remove()
     }

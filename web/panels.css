@@ -97,7 +97,7 @@ body:has(#splitter:not([hidden]) .screen) #toggleAll{display:flex}
 #splitter.over .screen{border-color:var(--mint)}
 
 /* Both columns share one row. The canvas and the component list scroll separately. */
-.screenBody{display:grid;grid-template-columns:minmax(0,1fr) var(--side);height:clamp(424px,calc(100dvh - var(--bar) - 160px),760px);grid-template-rows:minmax(0,1fr)}
+.screenBody{display:grid;grid-template-columns:minmax(0,1fr) var(--side);height:clamp(268px,39dvh,384px);grid-template-rows:minmax(0,1fr)}
 .screenBody:has(>.inspector[hidden]){grid-template-columns:minmax(0,1fr)}
 .board,.inspector{min-width:0;min-height:0;overflow:hidden}
 .board{position:relative;display:grid;grid-template-rows:minmax(0,1fr) auto;container-type:inline-size}
@@ -159,8 +159,8 @@ body:has(#splitter:not([hidden]) .screen) #toggleAll{display:flex}
   .materialCount{display:none}
 }
 .materialGrid{
-  display:grid;grid-template-columns:repeat(auto-fill,minmax(min(74px,100%),1fr));align-content:start;
-  padding:10px;gap:8px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(min(52px,100%),1fr));align-content:start;
+  padding:6px;gap:5px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
 }
 .material{position:relative;min-width:0;aspect-ratio:1.15}
 .asset{
@@ -172,7 +172,7 @@ body:has(#splitter:not([hidden]) .screen) #toggleAll{display:flex}
 .asset:enabled:hover{border-color:#91caffb3;background:var(--checks);background-size:14px 14px}
 .asset[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 .assetMore{
-  position:absolute;top:3px;right:3px;width:26px;height:26px;min-height:0;padding:0;
+  position:absolute;top:0;right:0;width:24px;height:24px;min-height:0;padding:0;
   background:#091727ed;border-color:#bde1ff5c;border-radius:7px;
 }
 .assetMore:enabled:hover{background:#214669}
@@ -241,9 +241,9 @@ progress{display:block;width:100%;height:6px;accent-color:var(--accent);margin:1
 }
 @media(max-width:570px){
   .screen{--side:42%}
-  .materialGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;padding:6px}
+  .materialGrid{gap:4px;padding:5px}
   .material{aspect-ratio:1}
-  .screenBody{height:clamp(390px,115vw,540px)}
+  .screenBody{height:clamp(248px,70vw,330px)}
   .bar{gap:6px;padding:4px 6px;min-height:44px}
   .steps{gap:4px}
   .compare{gap:3px;min-height:30px;padding:2px;font-size:11px}

@@ -1,5 +1,7 @@
 # Implementation routes
 
+The [gallery layout](../../web/app.css) keeps one collection per row at every width. Within a collection, `.referenceRow` wraps above the smaller `.rail` history strip. The [UI Split grid](../../web/panels.css) uses compact material previews. Thumbnail sizing does not change original images or PSD coordinates.
+
 Both `/` and `/panels` serve [the same page](../../web/index.html). [Workspace navigation](../../web/app.js) selects the visible view, routes file imports and schedules refreshes. [Shared helpers](../../web/common.js) handle API calls, icons and notifications.
 
 - [CLI](../../station.py) and [HTTP](../../artstation/server.py) share the same library. [Gallery actions](../../artstation/gallery.py) serve the shared [gallery](../../web/gallery.js), which polls `/api/gallery`, expands completed thumbnails with `/api/results/STYLE_ID`, and fetches one path-free `/api/job/JOB_ID` on demand. `/#job/JOB_ID` opens the same detail view. Keep local path selection out of HTTP writes.
