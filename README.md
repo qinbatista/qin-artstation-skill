@@ -1,6 +1,6 @@
 # Qin Artstation
 
-[Version 1.1.4](VERSION)
+[Version 1.1.5](VERSION)
 
 Git installations [check for updates](scripts/companion_update.py) on first Skill use each local day. Qin Unity and direct Skill use share one check. A new commit on the official `main` advances a clean checkout by fast-forward only. Unchanged or offline installations keep working locally. Set `QIN_SKILLS_OFFLINE=1` to skip checks.
 

@@ -125,10 +125,6 @@ main{--panel-gap:8px;--add-height:42px;width:min(92.8%,1632px);margin:auto;paddi
 .panelList{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--panel-gap)}
 #collections .panelHeader button:is(.fold,.options,.copyStyle){min-height:36px}
 #collections .collectionTitle{display:flex;align-items:center;min-width:0}
-#collections .panelHeader:has(.fold[aria-expanded=true]){background:#a8bacf}
-#collections .panelHeader:has(.fold[aria-expanded=true]) > :not(.menu){
-  --dim:#354b63;--accent:#103f73;--hover:#132e4c14;color:#14283e;
-}
 #collections .collectionTitle h2{flex:1}
 #collections .panelHeader .fold{padding:4px 10px;gap:8px}
 #collections .fold :is([data-icon=chevron],svg){width:15px;height:15px;color:var(--dim)}
@@ -137,6 +133,7 @@ main{--panel-gap:8px;--add-height:42px;width:min(92.8%,1632px);margin:auto;paddi
 #collections .recordCount{
   flex:none;min-width:32px;min-height:28px;margin-inline:2px;padding:1px 6px;
   font-size:14px;font-weight:400;font-variant-numeric:tabular-nums;color:#000;
+  -webkit-text-stroke:2px var(--dim);paint-order:stroke fill;
   background:transparent;border:1px solid transparent;border-radius:6px;
   transition:none;-webkit-tap-highlight-color:transparent;
 }
