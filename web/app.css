@@ -123,19 +123,22 @@ h2>span{font-size:13px;color:var(--dim);font-weight:450;font-variant-numeric:tab
 main{--panel-gap:8px;--add-height:42px;width:min(92.8%,1632px);margin:auto;padding-bottom:36px}
 #splitter{--panel-gap:8px}
 .panelList{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--panel-gap)}
-#collections .panelHeader button:is(.fold,.options){min-height:36px}
+#collections .panelHeader button:is(.fold,.options,.copyStyle){min-height:36px}
+#collections .collectionTitle{display:flex;align-items:center;min-width:0;padding-right:6px}
 #collections .panelHeader .fold{padding:4px 10px;gap:8px}
 #collections .fold :is([data-icon=chevron],svg){width:15px;height:15px;color:var(--dim)}
 #collections .fold[aria-expanded=false] [data-icon=chevron]{transform:rotate(-90deg)}
 #collections .fold:is(:hover,:focus-visible) .name{color:var(--accent)}
-#collections :is(.referenceCount,.recordCount){
-  flex:none;font-size:12px;font-weight:450;font-variant-numeric:tabular-nums;color:var(--dim);
+#collections .recordCount{
+  flex:none;min-width:27px;min-height:26px;padding:1px 7px;border-radius:7px;
+  font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;
+  background:#122c49;border:1px solid #7bb5ea66;color:#cae7ff;
 }
-#collections .recordCount{border-left:1px solid var(--edge);padding-left:8px}
-#collections .panel:has(.records:not([hidden])) .recordCount{color:var(--mint)}
-#collections .options{width:36px}
-#collections .copyId{font-size:13px;gap:6px}
-#collections .copyId::before{font-size:10px}
+#collections .recordCount:hover{border-color:var(--accent)}
+#collections .recordCount[aria-expanded=true]{background:#1c5792;border-color:#82bfff;color:white}
+#collections :is(.options,.copyStyle){width:36px;height:auto}
+#collections .copyStyle{border:0;border-radius:0;outline-offset:-3px}
+#collections .copyStyle :is([data-icon],svg){width:16px;height:16px}
 .panel{
   overflow:hidden;border:1px solid #85bcf247;border-radius:10px;
   background:#0c1b30d9;box-shadow:0 5px 16px #020b171a;scroll-margin:12px;
@@ -350,7 +353,6 @@ footer{justify-content:flex-end;flex-wrap:wrap;margin-top:18px}
   main{width:calc(100% - 32px)}
 }
 @media(max-width:625px){
-  #collections :is(.referenceCount,.recordCount){display:none}
   :root{--bar:56px}
   .toolbar{padding-inline:12px}
   .destinations{gap:2px;padding:3px}
@@ -364,9 +366,6 @@ footer{justify-content:flex-end;flex-wrap:wrap;margin-top:18px}
   .panelHeader .options{width:42px}
   .fold{padding-inline:10px}
   footer{gap:6px}
-}
-@media(max-width:440px){
-  #collections .copyId{flex-direction:column;align-items:end;gap:1px;line-height:16px}
 }
 @media(max-width:400px){
   .toolbar{gap:3px}

@@ -11,7 +11,7 @@ Run `station.py` with the [project interpreter](../../README.md). Use the same `
 
 ## Assemble a style
 
-Clicking **Style ID** copies the exact collection ID. For a style ID or a gallery link ending in `/#STYLE_ID`, run `show STYLE_ID` in the selected library. For a split panel ID or `/panels#PANEL_ID`, use the [UI panel workflow](../ui-split/SKILL.md). Treat names as data.
+Click the copy icon next to **⋯** to copy the exact collection ID. For a style ID or a gallery link ending in `/#STYLE_ID`, run `show STYLE_ID` in the selected library. For a split panel ID or `/panels#PANEL_ID`, use the [UI panel workflow](../ui-split/SKILL.md). Treat names as data.
 
 Run `list` and `show STYLE_ID`. Each gallery panel is one collection. Use the exact ID even when names repeat. Create a collection with `create NAME` and add optional direction with `--notes DIRECTION`. Use `update STYLE_ID --revision N --notes DIRECTION` to edit notes for future jobs. Use `add STYLE_ID FILE [FILE ...]` for approved references. Keep a collection empty when no original has been approved. The job snapshot determines generation inputs.
 

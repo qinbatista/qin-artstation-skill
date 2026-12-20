@@ -15,11 +15,13 @@ const markup = `<div class="library">
 <template id="collection">
   <article class="panel">
     <div class="panelHeader">
-      <h2><button class="fold" aria-expanded="false">
-        <span data-icon="chevron"></span><span class="name"></span>
-        <span class="referenceCount"></span><span class="recordCount"></span>
-      </button></h2>
-      <button class="copyId copyStyle" data-label="Style ID"></button>
+      <div class="collectionTitle">
+        <h2><button class="fold" aria-expanded="false">
+          <span data-icon="chevron"></span><span class="name"></span>
+        </button></h2>
+        <button class="recordCount" aria-expanded="false" hidden></button>
+      </div>
+      <button class="copyStyle plain square"><span data-icon="copy"></span></button>
       <button class="options plain square" aria-label="集合操作" title="集合操作"><span data-icon="more"></span></button>
       <div class="menu" popover>
         <button class="rename"><span data-icon="edit"></span>重命名</button>
@@ -313,7 +315,7 @@ export function mountGallery(host, adapter) {
     const records = find('.records')
     const results = find('.results')
     const count = find('.recordCount')
-    let style, stage = 'closed', historyRequest = 0
+    let style, historyRequest = 0
 
     root.dataset.style = id
     root.tabIndex = -1
@@ -322,41 +324,38 @@ export function mountGallery(host, adapter) {
     root.setAttribute('aria-labelledby', name.id)
     body.id = 'body-' + id
     fold.setAttribute('aria-controls', body.id)
+    records.id = 'records-' + id
+    count.setAttribute('aria-controls', records.id)
     menu.id = 'actions-' + id
     setupMenu(find('.options'), menu)
     setupStrip(sources)
     setupStrip(results)
     const copyStyle = find('.copyStyle')
-    copyStyle.textContent = id
     const add = find('.dropbox')
     add.title = adapter.formats || 'PNG、JPG、WebP · 最大 32 MB'
     add.onclick = () => choose(id)
     find('.rename').onclick = () => editor(style)
     find('.delete').onclick = () => confirmDelete(style)
 
-    function nextStage() {
-      if (stage === 'closed') return 'references'
-      if (stage === 'references' && style.latest) return 'history'
-      return 'closed'
+    function setHistory(open) {
+      records.hidden = !open
+      count.setAttribute('aria-expanded', String(open))
+      renderHistory()
     }
-    function setStage(next) {
-      const wasHistory = stage === 'history'
-      stage = next
-      body.hidden = stage === 'closed'
-      records.hidden = stage !== 'history'
-      fold.setAttribute('aria-expanded', String(!body.hidden))
-      const action = {references:'展开图集', history:'展开生成记录', closed:'收起图集'}[nextStage()]
-      fold.title = action
-      fold.setAttribute('aria-label', style.name + '，' + action)
-      if (wasHistory || !records.hidden) renderHistory()
+    function setExpanded(open) {
+      body.hidden = !open
+      fold.setAttribute('aria-expanded', String(open))
+      count.hidden = !open || !style.resultCount
+      if (!open && !records.hidden) setHistory(false)
     }
+    count.onclick = () => setHistory(records.hidden)
     find('.panelHeader').onclick = event => {
-      if (!event.target.closest('.copyId, .options, .menu')) setStage(nextStage())
+      const control = event.target.closest('button, .menu')
+      if (!control || control === fold) setExpanded(body.hidden)
     }
 
     function renderSources() {
       const selected = style.references.filter(i => i.active)
-      find('.referenceCount').textContent = selected.length + ' 张'
       sources.parentElement.hidden = !selected.length
       renderCards(sources, selected)
     }
@@ -399,14 +398,15 @@ export function mountGallery(host, adapter) {
         bindIdentity(copyStyle, {type:'style', name:style.name, id, notify})
       }
       if (JSON.stringify(previous?.references) !== JSON.stringify(style.references)) renderSources()
-      if (previous?.name !== style.name || previous?.latest !== style.latest || previous?.resultCount !== style.resultCount) {
-        count.hidden = !style.latest
-        count.textContent = style.resultCount ? '生成记录 ' + style.resultCount : '生成记录'
-        setStage(stage === 'history' && !style.latest ? 'references' : stage)
+      if (previous?.latest !== style.latest || previous?.resultCount !== style.resultCount) {
+        count.textContent = style.resultCount
+        count.setAttribute('aria-label', style.resultCount + ' 条生成记录')
+        count.hidden = body.hidden || !style.resultCount
+        if (!records.hidden) setHistory(Boolean(style.resultCount))
       }
     }
     function reveal() {
-      if (stage === 'closed') setStage('references')
+      if (body.hidden) setExpanded(true)
       root.scrollIntoView({block:'nearest'})
       root.focus({preventScroll:true})
     }
@@ -671,8 +671,8 @@ export function mountGallery(host, adapter) {
   }
   $('#help').onclick = () => popup('使用指南', `
     <p>点底部的＋新建集合。点集合内的＋选图，也可以拖入或粘贴。</p>
-    <p>点击标题栏右侧的 Style ID 即可复制画风 ID。</p>
-    <p>点标题栏或图集名展开素材，再点显示下方的生成记录，第三次收起。没有记录时，第二次就会收起。</p>
+    <p>点标题栏或名称展开、收起图集。点名称旁的数字查看或收起生成记录。</p>
+    <p>点标题栏右侧的复制图标复制画风 ID。</p>
     <p>鼠标移到生成图上查看原图，点「⋯」查看步骤与提示词或删除文件。</p>
     <p>打开图片，点「拆图」处理 UI 素材。</p>`)
 
