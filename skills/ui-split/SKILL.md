@@ -28,7 +28,7 @@ For a completed standalone split with no layout edits, run `panel-import OLD_CAC
 
 ## 同一 UI 的多个状态
 
-在标题栏右键选「叠加状态」可一次加入多张完整原图。已有面板可把标题缩略图拖到目标标题，或选「叠加已有原图」。首张为参考底图。只有图集显示状态栏。点击切换状态，右侧始终保留整组的素材总表。暗色素材属于其他状态，点它可切到来源。相同尺寸的状态可用「叠底」看对位，底图仅供预览。右键「移出图集」会保留该状态和已复用的素材。
+Right-click the title and choose **叠加状态** to add complete images. To reuse an existing panel, drag its title thumbnail onto the destination header or choose **叠加已有原图**. The first image is the reference. Only grouped panels show the thumbnail strip. Select a thumbnail to switch states, hover to read the filename or use **＋** to add images. The right column always lists the whole group. Dimmed materials belong to other states. Select one to open its source. With matching canvas sizes, **叠底** shows the reference underneath for alignment during preview. Choose **移出图集** to detach a state and keep its reused materials.
 
 用项目 Python 运行 `station.py`。联合拆图和合包可使用图集 ID 或图集中的任一面板 ID。修改拆图范围和移出状态时使用具体的面板 ID。
 
@@ -76,7 +76,8 @@ Start here for repeat requests, reuse audits or a proposed change to a finished 
 - 已经核对整图的情况下，可在面板尚无图层时使用 `panel-run PANEL_ID --plan FILE`。JSON 顶层只包含与面板 `sha` 相同的 `sourceSha256` 和从后到前排列的 `parts`。组件提供 `name`、`role`、`description` 和原图像素坐标 `x/y/w/h`，可指定 `groupPath` 和 `reuseOf`，文字层另填 `text` 和 `color`。此模式跳过重复分析，每张独立素材仍使用整图生成。
 - 每个美术组件用整张 UI 作视觉参考，独立生成完整原生 PNG。保留轮廓、阴影、隐藏区域和透明留白。禁止裁剪原图、用截图切片代替生成、重采样交付原件或把文字烘焙进按钮。
 - 执行中可在网页请求暂停。暂停或失败后停止分派新任务，等已提交的任务返回并保存成功的原件。核对现有原件和提交情况，获准继续后使用 `panel-run PANEL_ID --resume`。已有图层清单时不要再次传入 `--plan`。已登记的原件会被复用，不要自动重付成本。
-- 点「PNG ⇄ PSD」在原图和完整图层预览间切换。拖动滑杆或按方向键逐层拼接，从背景开始，由上到下、同行从左到右，底板先于上方内容出现。向左拖动逐层撤回。预览跳过隐藏和未生成的图层，保留 PSD 的实际叠放顺序。右栏顶部统计整个图集或独立面板中可用的独立 PNG 数量与原生文件总大小，相同文件按摘要只计一次。预览显隐不改变统计。悬停总大小可看精确字节数，悬停缩略图可看单张大小和使用次数。点击缩略图标出画布中可见的复用位置，点「⋯」下载原始 PNG、复制组件 ID 或切换该素材的预览显隐。点击滑杆右侧的层数查看分组、文字、单层显隐和待生成位置。重绘内容及字体可能有差异，应具体说明。
+- The switch shows the current format. Turn it on to preview the complete layer stack or off to view the source. Drag the slider or use the arrow keys to reveal completed, visible layers. Start with the background, moving down the screen and across each row from left to right. Plates appear before their contents. Drag left to reverse without changing PSD stacking.
+- The right column counts available native PNGs and their bytes once per digest across the group or standalone panel. Preview visibility leaves totals unchanged. Hover over the total for exact bytes and a thumbnail for its size and uses. Select a thumbnail to highlight visible placements. Use **⋯** to download the original PNG, copy its component ID or toggle visibility. The layer count opens folders, text, individual visibility controls and pending placements. Report any differences in redrawn content or fonts.
 - 点面板右上角带下载箭头的「PS」下载分层 PSD，导入的 PSB 保持 PSB 格式。原图单独保留，文字为独立像素层。未完成时默认显示原图，缺少的美术层用具名透明层标记。完成后默认显示拼合结果。下载不会触发生图。
 
 ## Photoshop 图层与布局

@@ -154,9 +154,8 @@ function createScreen(summary) {
   }
   const originalFormat = ['psd','psb'].includes(summary.ext) ? 'PNG' : summary.ext.toUpperCase()
   const layerFormat = summary.ext === 'psb' ? 'PSB' : 'PSD'
-  find('.originalFormat').textContent = originalFormat
-  find('.layerFormat').textContent = layerFormat
-  compare.setAttribute('aria-label', `对比 ${originalFormat} 原图与 ${layerFormat} 图层`)
+  compare.textContent = originalFormat
+  compare.setAttribute('aria-label', `显示 ${layerFormat} 图层`)
   const images = new Map(), materials = new Map()
   let groupSelected = false
   let steps = [], showingLayers = false, limit = null
@@ -166,16 +165,24 @@ function createScreen(summary) {
   let panel, selected, state = summary.state, autoFit = true, busy = false, revision = 0
   let inventory, loadedStamp, barStamp
 
-  find('.name').id = 'screen-' + id
-  find('.name').textContent = stem.replace(/[-_]0\d+$/, '').trim() || stem
-  find('.name').title = name
+  const screenName = find('.name')
+  screenName.id = 'screen-' + id
+  screenName.title = name
+  const label = stem.replace(/[-_]0\d+$/, '').trim() || stem
+  const divider = label.indexOf(' · ')
+  if (divider > 0) {
+    const game = document.createElement('span')
+    game.className = 'gameName'
+    game.textContent = label.slice(0, divider + 3)
+    screenName.append(game, label.slice(divider + 3))
+  } else screenName.textContent = label
   const thumbnail = find('.screenThumb img')
   thumbnail.onerror = () => {
     thumbnail.hidden = true
     find('.screenThumb [data-icon]').hidden = false
   }
   thumbnail.src = '/api/panelthumb/' + id
-  root.setAttribute('aria-labelledby', 'screen-' + id)
+  root.setAttribute('aria-labelledby', screenName.id)
   body.id = 'screenBody-' + id
   fold.setAttribute('aria-controls', body.id)
   const screenId = find('.screenId')
@@ -224,6 +231,7 @@ function createScreen(summary) {
   }
   const title = find('.screenTitle')
   const atlasBar = find('.atlasBar'), files = find('.atlasFiles'), underlay = find('.underlay')
+  const strip = find('.stateStrip'), overlay = find('.overlayToggle')
   function switchState(key) {
     if (busy || drag || moving || key === id) return
     history.replaceState(null, '', '/panels#' + key)
@@ -242,27 +250,36 @@ function createScreen(summary) {
     find('.deleteLabel').textContent = label
     dialog.setAttribute('aria-label', label)
     dialog.querySelector('h2').textContent = label + '？'
-    if (atlasBar.hidden) return atlasBar.replaceChildren()
+    if (atlasBar.hidden) return strip.replaceChildren()
     const popup = peers.find(p => p.id === id).scope === 'popup'
     find('.scope').textContent = popup ? '恢复自动识别' : '只拆弹窗'
     const base = peers[0]
-    const canOverlay = base.id !== id && base.width === width && base.height === height
-    atlasBar.innerHTML = peers.map(p => `<button data-state="${p.id}" aria-pressed="${p.id === id}"
-      title="${esc(p.name)}"><img alt="" src="/api/panelthumb/${p.id}"><span>${esc(p.name.replace(/\.[^.]+$/, ''))}${p.scope === 'popup' && !p.name.includes('弹窗') ? ' · 弹窗' : ''}</span></button>`).join('') +
-      `<button data-add aria-label="叠加状态" title="叠加状态">${icon('plus')}</button>` +
-      (canOverlay ? '<button class="overlayToggle" aria-pressed="false" title="首张原图仅在预览时叠底">叠底</button>' : '')
+    overlay.hidden = base.id === id || base.width !== width || base.height !== height
+    overlay.setAttribute('aria-pressed', 'false')
+    strip.innerHTML = peers.map((p, index) => {
+      const label = esc(p.name + (p.scope === 'popup' && !p.name.includes('弹窗') ? ' · 弹窗' : ''))
+      return `<button data-state="${p.id}" aria-pressed="${p.id === id}" title="${label}"
+        aria-label="${index + 1} · ${label}"><img alt="" draggable="false" src="/api/panelthumb/${p.id}"></button>`
+    }).join('')
+    revealState()
   }
-  atlasBar.onclick = event => {
-    const target = event.target.closest('button')
-    if (!target) return
-    if (target.dataset.state) return switchState(target.dataset.state)
-    if (target.hasAttribute('data-add')) return files.click()
+  function revealState() {
+    if (strip.scrollWidth <= strip.clientWidth) return
+    const current = strip.querySelector('[aria-pressed=true]')
+    if (current) strip.scrollLeft = current.offsetLeft - (strip.clientWidth - current.offsetWidth) / 2
+  }
+  strip.onclick = event => {
+    const target = event.target.closest('[data-state]')
+    if (target) switchState(target.dataset.state)
+  }
+  find('.atlasBar [data-add]').onclick = () => files.click()
+  overlay.onclick = () => {
     if (underlay.hidden) {
       underlay.src = '/api/source/' + summary.peers[0].id
       if (steps.length) { showingLayers = true; limit = null; display() }
     }
     underlay.hidden = !underlay.hidden
-    target.setAttribute('aria-pressed', !underlay.hidden)
+    overlay.setAttribute('aria-pressed', !underlay.hidden)
   }
   async function changeAtlas(edits, uploads = []) {
     if (panelMenu.matches(':popover-open')) panelMenu.hidePopover()
@@ -316,7 +333,7 @@ function createScreen(summary) {
     if (event.dataTransfer.files.length) changeAtlas({add:[]}, Array.from(event.dataTransfer.files))
   }
   title.onclick = event => {
-    if (!event.target.closest('button')) fold.click()
+    if (!event.target.closest('button, .atlasBar')) fold.click()
   }
   const panelMenu = find('.panelMenu'), dialog = find('.deletePanel')
   const cancel = find('.deletePanel .cancel'), confirm = find('.deletePanel .confirm')
@@ -388,8 +405,12 @@ function createScreen(summary) {
     sheet.style.setProperty('--line-width', (1.6/ratio) + 'px')
     viewport.title = width + ' × ' + height + (autoFit ? ' · 双击查看原始尺寸' : ' · 双击适合画布')
   }
-  const observer = new ResizeObserver(resize)
+  const observer = new ResizeObserver(entries => {
+    if (entries.some(entry => entry.target === strip)) revealState()
+    resize()
+  })
   observer.observe(viewport)
+  observer.observe(strip)
   function toggleZoom() {
     autoFit = !autoFit
     resize()
@@ -407,7 +428,10 @@ function createScreen(summary) {
     const shown = showingLayers ? Math.min(limit ?? total, total) : 0
     source.hidden = showingLayers
     assembly.hidden = !showingLayers
-    compare.setAttribute('aria-pressed', showingLayers)
+    if (compare.getAttribute('aria-checked') !== String(showingLayers)) {
+      compare.setAttribute('aria-checked', showingLayers)
+      compare.textContent = showingLayers ? layerFormat : originalFormat
+    }
     compare.title = panel.compositeOnly ? '复杂效果保留在原始 Photoshop 文档中' :
       showingLayers ? `切换到 ${originalFormat} 原图` : `切换到 ${layerFormat} 图层`
     if (showingLayers) {
@@ -920,7 +944,7 @@ function createScreen(summary) {
     state = next.state
     return refreshContent(reveal)
   }
-  function remove() {
+  function remove(switching = false) {
     revision++
     observer.disconnect()
     visibility.disconnect()
@@ -930,7 +954,7 @@ function createScreen(summary) {
     const focused = root.contains(document.activeElement)
     root.remove()
     updateFoldAction()
-    if (focused) (neighbor?.querySelector('.fold') || $('#addScreen')).focus({preventScroll:true})
+    if (focused && !switching) (neighbor?.querySelector('.fold') || $('#addScreen')).focus({preventScroll:true})
     setFoldOffset(0)
   }
   list.append(root)
@@ -958,9 +982,12 @@ export async function refresh(revealId) {
     rows.set(id, {...current, peers, stamp})
   }
   const ids = new Set(Array.from(rows.values(), row => row.id))
+  // Switching states replaces the screen, including its focused thumbnail.
+  const picked = document.activeElement?.closest('.stateStrip [data-state]')?.dataset.state
+  const restoreFocus = picked && ids.has(picked) && !screens.has(picked)
   for (const [id, screen] of screens) {
     if (!ids.has(id)) {
-      screen.remove()
+      screen.remove(restoreFocus)
       screens.delete(id)
     }
   }
@@ -973,6 +1000,7 @@ export async function refresh(revealId) {
     if (next !== screen.root) list.insertBefore(screen.root, next)
     previous = screen.root
     updates.push(screen.sync(row, row.id === revealId))
+    if (restoreFocus && row.id === picked) screen.root.querySelector('.stateStrip [aria-pressed=true]')?.focus({preventScroll:true})
   }
   $('#addScreen').hidden = false
   updateFoldAction()

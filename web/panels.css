@@ -6,23 +6,26 @@ body:has(#splitter:not([hidden]) .screen) #toggleAll{display:flex}
 #toggleAll:hover{background:#224d75;border-color:var(--accent)}
 #toggleAll svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #toggleAll[aria-expanded=false] .collapse,#toggleAll[aria-expanded=true] .expand{display:none}
-.screenTitle .fold{padding-left:8px}
+.screenTitle button.fold{min-height:40px;padding:5px 10px;gap:8px;font-size:15px}
+.screenTitle .name{max-width:26ch}
+.screenTitle .fold .atlasChevron{display:none}
 .screenThumb{
-  flex:none;display:grid;grid-template:100% / 100%;place-items:center;width:60px;height:36px;overflow:hidden;
-  border-radius:6px;box-shadow:0 0 0 1px #b0d6ff38;background:#081522;color:var(--dim);
+  flex:none;display:grid;place-items:center;min-width:24px;height:26px;overflow:hidden;
+  border-radius:4px;box-shadow:0 0 0 1px #b0d6ff38;background:#081522;color:var(--dim);
 }
-.screenThumb img{width:100%;height:100%;min-height:0;min-width:0;object-fit:contain}
+.screenThumb img{width:auto;min-width:24px;max-width:40px;height:26px;object-fit:contain}
 @media(max-width:625px){
   #toggleAll{font-size:14px;padding:5px 8px;gap:3px}
-  .screenThumb{width:46px;height:30px}
-  .screenTitle .fold{padding-left:6px;gap:7px}
+  .screenTitle button.fold{padding-inline:6px;gap:6px;font-size:14px}
+  .screenThumb img{max-width:30px}
 }
 @media(max-width:475px){
   body:has(#splitter:not([hidden]) .screen) .destinations a{width:clamp(64px,25vw,106px);padding-inline:3px;font-size:15px}
   .screenTitle .screenId{flex-direction:column;gap:1px;font-size:13px;line-height:16px}
   .screenTitle .screenId::before{font-size:9px;line-height:11px}
-  .screenTitle .fold{font-size:16px}
-  .screenThumb{width:38px;height:28px}
+}
+@media(max-width:540px){
+  .screenTitle .gameName{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 }
 #splitter{
   overflow-anchor:none;
@@ -44,7 +47,7 @@ body:has(#splitter:not([hidden]) .screen) #toggleAll{display:flex}
   .screenBody[inert]{transition-timing-function:ease-in}
 }
 .panelHeader.screenTitle{grid-template-columns:minmax(0,1fr) auto auto auto}
-.screenTitle .panelHistory{align-self:center;margin-left:6px;border-color:transparent;background:none;color:#c2d4e8}
+.screenTitle .panelHistory{align-self:center;margin-left:6px;width:32px;min-height:32px;height:32px;border-color:transparent;background:none;color:#c2d4e8}
 .screenTitle .panelHistory:hover{color:white;background:#adcfff1a}
 .panelReview{width:min(690px,94vw);padding:0;background:#101925}
 .panelReview header{display:flex;align-items:center;gap:6px;padding:10px 12px 9px 18px;border-bottom:1px solid var(--edge)}
@@ -80,13 +83,38 @@ body:has(#splitter:not([hidden]) .screen) #toggleAll{display:flex}
 .choosePanel .choices{display:grid;gap:6px;max-height:55vh;overflow:auto}
 .choosePanel .choices button{justify-content:flex-start;overflow-wrap:anywhere;text-align:left}
 .choosePanel img{width:48px;height:36px;object-fit:contain}
-.board:has(.atlasBar:not([hidden])){grid-template-rows:auto minmax(0,1fr) auto}
-.atlasBar:not([hidden]){display:flex;align-items:center;gap:6px;overflow-x:auto;min-width:0;padding:7px 10px;background:#09162588}
-.atlasBar button{flex:none;padding:3px 6px;gap:6px;font-size:14px;height:36px;white-space:nowrap}
+/* The open atlas already shows its selected image in the strip. */
+.screenTitle:has(.atlasBar:not([hidden])) .fold[aria-expanded=true] .screenThumb{display:none}
+.screenTitle:has(.atlasBar:not([hidden])) .fold[aria-expanded=true] .atlasChevron{
+  display:grid;place-items:center;width:16px;color:var(--dim);
+}
+.screenTitle .atlasChevron svg{width:16px;height:16px}
+.screenTitle:has(.fold[aria-expanded=false]) .atlasBar{display:none}
+.atlasBar{
+  display:flex;align-items:center;align-self:center;justify-self:start;min-width:0;max-width:100%;
+  gap:5px;padding:0 8px 0 0;cursor:default;
+}
+.stateStrip{
+  display:flex;position:relative;gap:5px;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;
+  scrollbar-width:thin;scrollbar-color:var(--edge) transparent;
+}
+.atlasBar button{flex:none;height:30px;min-height:0;padding:0 6px;border-radius:5px;font-size:13px}
+.atlasBar button:focus-visible{outline-offset:-2px}
+.atlasBar [data-state]{width:46px;padding:2px;background:#081522;border-color:var(--edge)}
+.atlasBar [data-state]:hover{border-color:var(--dim)}
 .atlasBar button[aria-pressed=true]{border-color:var(--accent);background:#214c76;color:#fff}
-.atlasBar img{width:34px;height:28px;object-fit:contain}
-.atlasBar span{max-width:125px;overflow:hidden;text-overflow:ellipsis}
-.atlasBar .overlayToggle{margin-left:auto}
+.atlasBar img{width:100%;height:100%;object-fit:contain}
+.atlasBar [data-add]{width:30px;padding:0;background:transparent}
+.atlasBar [data-add] :is([data-icon],svg){width:17px;height:17px}
+@media(min-width:741px){
+  /* Keep the thumbnail targets still when switching between short and long titles. */
+  .screenTitle:has(.atlasBar:not([hidden])):has(.fold[aria-expanded=true]){
+    grid-template-columns:228px minmax(0,1fr) auto auto auto;
+  }
+}
+@media(max-width:740px){
+  .atlasBar{grid-column:1 / -1;grid-row:2;padding:0 7px 6px}
+}
 .underlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .asset.otherState img{opacity:.48}
 .deletePanel{width:min(288px,94vw)}
@@ -103,30 +131,34 @@ body:has(#splitter:not([hidden]) .screen) #toggleAll{display:flex}
 .board{position:relative;display:grid;grid-template-rows:minmax(0,1fr) auto;container-type:inline-size}
 .bar,.steps,.row{display:flex;align-items:center}
 .bar{
-  background:var(--panel-footer);border-top:1px solid #8ebce02b;min-height:52px;
-  justify-content:center;min-width:0;gap:14px;padding:6px 12px;
+  background:var(--panel-footer);border-top:1px solid #8ebce02b;
+  justify-content:center;min-width:0;gap:12px;padding:3px 10px;
 }
 .compare{
-  flex:none;min-height:34px;gap:5px;padding:3px;color:var(--dim);background:#13283e;border-color:#88ccfa55;
-  font-size:12px;font-weight:650;line-height:1;letter-spacing:.025em;
+  flex:none;position:relative;width:64px;min-height:26px;padding:0 4px 0 21px;
+  color:var(--ink);background:#233951;border:1px solid var(--edge);border-radius:14px;
+  font-size:11px;font-weight:600;line-height:1;
 }
-.compare:enabled:hover{background:#19354f;border-color:var(--accent)}
-.compare :is(.originalFormat,.layerFormat){padding:7px;border-radius:5px}
-.compare[aria-pressed=false] .originalFormat,.compare[aria-pressed=true] .layerFormat{background:#305b80;color:#f2f9ff}
-.library .compare :is([data-icon],svg){width:16px;height:16px}
+.compare::before{
+  content:"";position:absolute;left:4px;width:16px;height:16px;border-radius:50%;background:currentColor;
+}
+.compare[aria-checked=true]{padding:0 21px 0 4px;background:#24619a;border-color:#79bcf6;color:white}
+.compare[aria-checked=true]::before{transform:translateX(38px)}
+.board .compare:enabled:hover{border-color:var(--accent);background-color:#33577a}
+@media(prefers-reduced-motion:no-preference){.compare::before{transition:transform .14s ease-out}}
 .steps{
   margin:0;flex:1;max-width:560px;min-width:0;gap:10px;font-weight:500;color:var(--ink);
   font-variant-numeric:tabular-nums;font-size:14px;white-space:nowrap;
 }
 .steps input{
-  flex:1;height:32px;min-height:0;margin:0;padding:0;appearance:none;cursor:ew-resize;border:0;touch-action:pan-y;
+  flex:1;min-width:0;height:32px;min-height:0;margin:0;padding:0;appearance:none;cursor:ew-resize;border:0;touch-action:pan-y;
   background:linear-gradient(to right,#71bcff var(--progress,0%),#345374 var(--progress,0%)) center / 100% 4px no-repeat;
 }
 .steps input::-webkit-slider-thumb{appearance:none;width:16px;height:16px;border-radius:50%;background:#a8d8ff;box-shadow:0 0 0 3px #60b3ff26}
 .steps input::-moz-range-thumb{width:16px;height:16px;border-radius:50%;border:none;background:#a8d8ff;box-shadow:0 0 0 3px #60b3ff26}
 .steps input:disabled{opacity:.5;cursor:default}
 .layerList{padding:4px 6px;min-height:32px;min-width:10ch;margin-right:-5px;flex:none;color:var(--accent)}
-.compare[aria-pressed=false]+.steps .layerList{color:var(--dim)}
+.compare[aria-checked=false]+.steps .layerList{color:var(--dim)}
 .viewport{
   min-height:0;min-width:0;display:flex;padding:10px;overflow:auto;
   background:radial-gradient(#cbe1ff21 .85px,transparent 1px) center / 18px 18px #060c1638;
@@ -224,7 +256,7 @@ progress{display:block;width:100%;height:6px;accent-color:var(--accent);margin:1
 .muted [data-select]{opacity:.48}
 
 @media(max-width:900px){
-  .bar{padding:5px 8px;gap:8px}
+  .bar{padding-inline:8px;gap:8px}
   .steps{gap:6px}
 }
 @media(max-width:760px){
@@ -235,7 +267,6 @@ progress{display:block;width:100%;height:6px;accent-color:var(--accent);margin:1
   .library .message,.steps{font-size:13px}
 }
 @media(max-width:625px){
-  .screenTitle .fold{padding-right:6px}
   .screenTitle .panelHistory{width:32px;margin:0}
   .psd{margin:0 6px 0 2px;gap:4px;padding-inline:6px;font-size:13px}
 }
@@ -244,11 +275,8 @@ progress{display:block;width:100%;height:6px;accent-color:var(--accent);margin:1
   .materialGrid{gap:4px;padding:5px}
   .material{aspect-ratio:1}
   .screenBody{height:clamp(248px,70vw,330px)}
-  .bar{gap:6px;padding:4px 6px;min-height:44px}
+  .bar{gap:6px;padding-inline:6px}
   .steps{gap:4px}
-  .compare{gap:3px;min-height:30px;padding:2px;font-size:11px}
-  .compare :is(.originalFormat,.layerFormat){padding:6px 4px}
-  .library .compare :is([data-icon],svg){width:14px;height:14px}
   .runbox{padding:8px 5px}
   .pause{font-size:14px;padding:6px 3px;white-space:normal}
   .row{padding:2px 0;gap:0}
@@ -267,11 +295,13 @@ progress{display:block;width:100%;height:6px;accent-color:var(--accent);margin:1
   .row button[data-toggle]{width:24px}
   .row button[data-select]{font-size:13px}
 }
-@container (max-width:310px){
+@container (max-width:250px){
+  .layerList{min-width:0;font-size:12px;justify-content:end;padding-inline:1px;gap:4px;margin:0}
+  .layerList svg{display:none}
+}
+@container (max-width:190px){
   .bar{display:grid;grid-template-columns:auto 1fr;gap:0 4px;padding-block:4px 0}
   .steps{display:contents}
-  .steps input{grid-area:2 / 1 / 3 / -1}
-  .layerList{min-width:0;font-size:12px;justify-content:end;padding-inline:1px;gap:4px;margin:0}
-  .layerList svg{width:14px;height:14px}
+  .steps input{grid-area:2 / 1 / 3 / -1;height:24px}
+  .layerList{min-height:28px}
 }
-@container (max-width:200px){.layerList svg{display:none}}

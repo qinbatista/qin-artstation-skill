@@ -35,15 +35,20 @@
           <img alt="" loading="lazy" decoding="async" draggable="false" title="拖到另一个标题叠加，右键管理状态">
           <span data-icon="image" hidden></span>
         </span>
+        <span class="atlasChevron" data-icon="chevron" aria-hidden="true"></span>
         <span class="name"></span>
       </button></h2>
+      <div class="atlasBar" role="group" aria-label="图集状态" hidden>
+        <div class="stateStrip"></div>
+        <button data-add aria-label="叠加状态" title="叠加状态"><span data-icon="plus"></span></button>
+        <button class="overlayToggle" aria-pressed="false" title="首张原图仅在预览时叠底" hidden>叠底</button>
+      </div>
       <button class="copyId screenId" data-label="Panel ID"></button>
       <button class="square panelHistory" title="拆图记录" aria-label="拆图记录" aria-haspopup="dialog"><span data-icon="history"></span></button>
       <button class="psd" title="下载分层 PSD" aria-label="下载 PSD">PS<span data-icon="download"></span></button>
     </header>
     <div class="screenBody">
       <section class="board" aria-label="UI 画布">
-        <div class="atlasBar" role="group" aria-label="图集状态" hidden></div>
         <div class="viewport" tabindex="0" aria-label="双击画布或按回车切换原始尺寸">
           <div class="surface" hidden>
             <div class="sheet"><img class="underlay" alt="" hidden><img class="source" decoding="async" alt="UI 原图"><div class="assembly"></div><div class="outlines"></div></div>
@@ -51,9 +56,7 @@
           <p class="sourceError" hidden>原图不可用</p>
         </div>
         <div class="bar">
-          <button class="compare" aria-pressed="false" aria-label="对比原图与 PSD" disabled>
-            <span class="originalFormat">PNG</span><span data-icon="swap"></span><span class="layerFormat">PSD</span>
-          </button>
+          <button class="compare" role="switch" aria-checked="false" aria-label="显示 PSD 图层" disabled></button>
           <div class="steps">
             <input type="range" min="1" max="1" step="1" value="1" aria-label="逐层拼接" disabled>
             <button class="layerList plain" title="查看图层" disabled><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg><span class="layerCount"></span></button>

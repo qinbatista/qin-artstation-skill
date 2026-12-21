@@ -62,6 +62,8 @@
         {"id":"photoshop","file":"artstation/toolkit.py","symbol":"photoshop","anchor":"def photoshop(library, key):","summary":"Download one PSD with the reference, placed layers, raster labels and transparent pending slots."},
         {"id":"handoff","file":"artstation/toolkit.py","symbol":"resources","anchor":"def resources(library, key):","summary":"Share verified PNGs and UI Toolkit assets across both delivery routes."},
         {"id":"canvas","file":"web/panels.js","symbol":"createScreen","anchor":"function createScreen(summary) {","summary":"Bind the canvas, distinct PNG grid and byte count, per-material actions and on-demand layer tree to one panel ID."},
+        {"id":"states","file":"web/panels.js","symbol":"drawStates","anchor":"function drawStates() {","summary":"Render image-only state buttons with filenames on hover and keep the active thumbnail visible."},
+        {"id":"preview-mode","file":"web/panels.js","symbol":"display","anchor":"function display() {","summary":"Synchronize the preview switch, visible layers, slider position and layer count."},
         {"id":"sheet","file":"artstation/splitting.py","symbol":"split","anchor":"def split(library, image_id, spec, *, preview=False):","summary":"Handle non-UI sprite sheets separately."}
       ]
     },
