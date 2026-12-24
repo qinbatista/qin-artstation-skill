@@ -19,3 +19,7 @@ Both `/` and `/panels` serve [the same page](../../web/index.html). [Workspace n
 ## Portable gallery
 
 The [portable manifest](../../artstation/portable.json) lists the complete gallery. Add new shared dependencies there in the same commit. Use [commands](../../artstation/commands.py) and `Library.execute` from each host. Keep storage paths, transport, access checks and navigation at the host boundary. Make schema upgrades in the catalog and exercise existing and empty libraries. The reusable collection contains only style metadata, general direction, reference identities and the batch synthesis. Reviews, task prompts, outputs and verification rounds stay in each local library. Preserve offline launch and the existing HTTP contracts. Run the [focused tests](../testing-skill/SKILL.md) including the clean-directory copy before delivery.
+
+## Copying a collection ID
+
+Trace the header action to [bindIdentity](../../web/common.js). Verify both the style and panel labels against the selected collection. A successful clipboard write shows a confirmation. Deny clipboard access and check that the manual prompt contains the same ID. Opening history or switching the preview must not change the ID. If the target appears missing, include the export keyword in the exact declaration.

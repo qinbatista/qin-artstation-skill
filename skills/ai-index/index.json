@@ -10,96 +10,489 @@
       "id": "library",
       "summary": "Persistent collections, original images, review and promotion.",
       "document": "skills/ai-index/cache/README.md",
-      "sources": ["artstation/portable.json", "artstation/catalog.py", "artstation/library.py", "artstation/gallery.py", "artstation/__init__.py"],
+      "sources": [
+        "artstation/portable.json",
+        "artstation/catalog.py",
+        "artstation/library.py",
+        "artstation/gallery.py",
+        "artstation/__init__.py"
+      ],
       "code_targets": [
-        {"id":"schema","file":"artstation/catalog.py","symbol":"initialize","anchor":"def initialize(path):","summary":"Check the schema version and upgrade a compatible database in place."},
-        {"id":"collections","file":"artstation/catalog.py","symbol":"collections","anchor":"def collections(db):","summary":"Read only reusable collection fields and approved references."},
-        {"id":"execute","file":"artstation/gallery.py","symbol":"execute","anchor":"def execute(library, action, key, body, *, web=False):","summary":"Route gallery requests and local operations through the shared library."},
-        {"id":"add","file":"artstation/library.py","symbol":"Library.add","anchor":"def add(self, style, data, filename, *, job=None, replace=None, steps=(), attempt=None):","summary":"Verify bytes and commit the result with its steps once."},
-        {"id":"versions","file":"artstation/library.py","symbol":"Library.versions","anchor":"def versions(self, style, digest):","summary":"Find completed versions by collection and exact edit input."},
-        {"id":"delete-result","file":"artstation/library.py","symbol":"Library.delete_result","anchor":"def delete_result(self, image_id, job):","summary":"Delete one verified output while retaining the job and detaching linked panel originals."},
-        {"id":"update","file":"artstation/library.py","symbol":"Library.update","anchor":"def update(self, style, revision, *, name=None, notes=None, comment=\"\", enable=(), disable=()):","summary":"Apply review changes against the displayed revision."},
-        {"id":"delete","file":"artstation/library.py","symbol":"Library.delete","anchor":"def delete(self, style, revision):","summary":"Remove a collection at its displayed revision and preserve existing job snapshots and UI sources."}
+        {
+          "id": "schema",
+          "file": "artstation/catalog.py",
+          "symbol": "initialize",
+          "anchor": "def initialize(path):",
+          "summary": "Check the schema version and upgrade a compatible database in place."
+        },
+        {
+          "id": "collections",
+          "file": "artstation/catalog.py",
+          "symbol": "collections",
+          "anchor": "def collections(db):",
+          "summary": "Read only reusable collection fields and approved references."
+        },
+        {
+          "id": "execute",
+          "file": "artstation/gallery.py",
+          "symbol": "execute",
+          "anchor": "def execute(library, action, key, body, *, web=False):",
+          "summary": "Route gallery requests and local operations through the shared library."
+        },
+        {
+          "id": "add",
+          "file": "artstation/library.py",
+          "symbol": "Library.add",
+          "anchor": "def add(self, style, data, filename, *, job=None, replace=None, steps=(), attempt=None):",
+          "summary": "Verify bytes and commit the result with its steps once."
+        },
+        {
+          "id": "versions",
+          "file": "artstation/library.py",
+          "symbol": "Library.versions",
+          "anchor": "def versions(self, style, digest):",
+          "summary": "Find completed versions by collection and exact edit input."
+        },
+        {
+          "id": "delete-result",
+          "file": "artstation/library.py",
+          "symbol": "Library.delete_result",
+          "anchor": "def delete_result(self, image_id, job):",
+          "summary": "Delete one verified output while retaining the job and detaching linked panel originals."
+        },
+        {
+          "id": "update",
+          "file": "artstation/library.py",
+          "symbol": "Library.update",
+          "anchor": "def update(self, style, revision, *, name=None, notes=None, comment=\"\", enable=(), disable=()):",
+          "summary": "Apply review changes against the displayed revision."
+        },
+        {
+          "id": "delete",
+          "file": "artstation/library.py",
+          "symbol": "Library.delete",
+          "anchor": "def delete(self, style, revision):",
+          "summary": "Remove a collection at its displayed revision and preserve existing job snapshots and UI sources."
+        }
       ]
     },
     {
       "id": "generation",
       "summary": "Prepare an agent job or render through a local engine.",
       "document": "skills/ai-index/structure.md",
-      "sources": ["artstation/generation.py", "skills/artstation"],
-      "dependencies": [{"module":"library","reason":"Freeze the active reference set and verify result bytes."}],
+      "sources": [
+        "artstation/generation.py",
+        "skills/artstation"
+      ],
+      "dependencies": [
+        {
+          "module": "library",
+          "reason": "Freeze the active reference set and verify result bytes."
+        }
+      ],
       "code_targets": [
-        {"id":"prepare","file":"artstation/generation.py","symbol":"prepare","anchor":"def prepare(library, style, prompt, engine=\"agent\", edit=None, selected=None, *, source=None, request=None,","summary":"Bind optional job-only source, ordered hashes and frozen prompts to the style revision."},
-        {"id":"prompts","file":"artstation/generation.py","symbol":"prompts","anchor":"def prompts(engine, snapshot, prompt, request):","summary":"Compose the engine input from the brief, common image rules and frozen notes."},
-        {"id":"history","file":"artstation/generation.py","symbol":"history","anchor":"def history(library, job):","summary":"Read one path-free snapshot, observed steps and output, including legacy milestones."},
-        {"id":"input-preview","file":"artstation/generation.py","symbol":"preview_input","anchor":"def preview_input(library, job, image):","summary":"Resolve one hash-verified input from the completed job, including inactive and job-only originals."},
-        {"id":"render","file":"artstation/generation.py","symbol":"run","anchor":"def run(library, job):","summary":"Resolve a local job and record the outcome."}
+        {
+          "id": "prepare",
+          "file": "artstation/generation.py",
+          "symbol": "prepare",
+          "anchor": "def prepare(library, style, prompt, engine=\"agent\", edit=None, selected=None, *, source=None, request=None,",
+          "summary": "Bind optional job-only source, ordered hashes and frozen prompts to the style revision."
+        },
+        {
+          "id": "prompts",
+          "file": "artstation/generation.py",
+          "symbol": "prompts",
+          "anchor": "def prompts(engine, snapshot, prompt, request):",
+          "summary": "Compose the engine input from the brief, common image rules and frozen notes."
+        },
+        {
+          "id": "history",
+          "file": "artstation/generation.py",
+          "symbol": "history",
+          "anchor": "def history(library, job):",
+          "summary": "Read one path-free snapshot, observed steps and output, including legacy milestones."
+        },
+        {
+          "id": "input-preview",
+          "file": "artstation/generation.py",
+          "symbol": "preview_input",
+          "anchor": "def preview_input(library, job, image):",
+          "summary": "Resolve one hash-verified input from the completed job, including inactive and job-only originals."
+        },
+        {
+          "id": "render",
+          "file": "artstation/generation.py",
+          "symbol": "run",
+          "anchor": "def run(library, job):",
+          "summary": "Resolve a local job and record the outcome."
+        }
       ]
     },
     {
       "id": "split",
       "summary": "Full UI recognition, native generation and source-coordinate handoff.",
       "document": "skills/ai-index/structure.md",
-      "sources": ["artstation/atlases.py", "artstation/atlas_split.py", "artstation/panels.py", "artstation/reviews.py", "artstation/panel_cleanup.py", "artstation/photoshop.py", "artstation/layers.py", "artstation/exchange.py", "artstation/replay.py", "artstation/codex_panel.py", "artstation/toolkit.py", "artstation/splitting.py", "web/panels.js", "web/panels.css", "skills/ui-split"],
-      "dependencies": [{"module":"library","reason":"Resolve original images and persist ordered components."}],
+      "sources": [
+        "artstation/atlases.py",
+        "artstation/atlas_split.py",
+        "artstation/panels.py",
+        "artstation/reviews.py",
+        "artstation/panel_cleanup.py",
+        "artstation/photoshop.py",
+        "artstation/layers.py",
+        "artstation/exchange.py",
+        "artstation/replay.py",
+        "artstation/codex_panel.py",
+        "artstation/toolkit.py",
+        "artstation/splitting.py",
+        "web/panels.js",
+        "web/panels.css",
+        "skills/ui-split"
+      ],
+      "dependencies": [
+        {
+          "module": "library",
+          "reason": "Resolve original images and persist ordered components."
+        }
+      ],
       "code_targets": [
-        {"id":"atlas","file":"artstation/atlases.py","symbol":"describe","anchor":"def describe(library, key):","summary":"Read ordered states and distinct textures with local placements."},
-        {"id":"atlas-run","file":"artstation/atlas_split.py","symbol":"run","anchor":"def run(library, key, renderer, recipe=None, *, workers=3, resume=False):","summary":"Validate a joint screen or popup plan and generate each shared design once."},
-        {"id":"process","file":"artstation/panels.py","symbol":"process","anchor":"def process(library, key, token, renderer, *, workers=3, plan=None):","summary":"Check the source plan, generate unique artwork concurrently and resume incomplete parts."},
-        {"id":"art","file":"artstation/panels.py","symbol":"art_info","anchor":"def art_info(data, part, source):","summary":"Place native textures from their painted bounds."},
-        {"id":"rebuild","file":"artstation/panels.py","symbol":"rebuild","anchor":"def rebuild(library, key, request, *, folder=None):","summary":"Rebuild offline from reviewed IDs and verified native PNGs, sharing button plates across controls and panels with undo."},
-        {"id":"codex","file":"artstation/codex_panel.py","symbol":"Codex.execute","anchor":"def execute(self, data, panel, prompt, planning, *, additional=(), schema_override=None):","summary":"Isolate a Codex plan or native image run."},
-        {"id":"plan","file":"artstation/codex_panel.py","symbol":"Codex.analyze","anchor":"def analyze(self, data, panel, *, record=None):","summary":"Analyze a full source independently and record the prompt, proposal and aligned plan before generation."},
-        {"id":"panel-history","file":"artstation/reviews.py","symbol":"history","anchor":"def history(library, key):","summary":"Read local panel history, exact prompts and reviewed snapshots by source ID."},
-        {"id":"replay","file":"artstation/replay.py","symbol":"check","anchor":"def check(library, path):","summary":"Replay verified sources and PNGs in a fresh catalog and compare layer slots, controls and pixels."},
-        {"id":"delete-panel","file":"artstation/panel_cleanup.py","symbol":"delete_panel","anchor":"def delete_panel(library, key, request):","summary":"Delete one confirmed panel, transfer shared PNGs and remove its private files and records."},
-        {"id":"assembly","file":"artstation/layers.py","symbol":"assembly_order","anchor":"def assembly_order(panel):","summary":"Plan background-first reveal steps in screen rows without changing PSD stacking."},
-        {"id":"preview-layer","file":"artstation/toolkit.py","symbol":"preview_layer","anchor":"def preview_layer(library, key):","summary":"Render the preview with the same image placement and text pixels as the PSD."},
-        {"id":"fixed-background","file":"artstation/toolkit.py","symbol":"fixed_background","anchor":"def fixed_background(library, panel, selection):","summary":"Combine reviewed static PNGs at PSD coordinates without sampling the reference. Keep placements and source art reversible."},
-        {"id":"import","file":"artstation/layers.py","symbol":"import_document","anchor":"def import_document(library, raw, name):","summary":"Retain Photoshop originals and project layer slots onto the source canvas."},
-        {"id":"inventory","file":"artstation/photoshop.py","symbol":"inventory","anchor":"def inventory(raw, source_sha, member=None, material=None):","summary":"Bind Photoshop slots and pixel hashes to a document revision."},
-        {"id":"pack","file":"artstation/exchange.py","symbol":"collection","anchor":"def collection(library, ids):","summary":"Package independent layout instances and verify each source and PSD."},
-        {"id":"photoshop","file":"artstation/toolkit.py","symbol":"photoshop","anchor":"def photoshop(library, key):","summary":"Download one PSD with the reference, placed layers, raster labels and transparent pending slots."},
-        {"id":"handoff","file":"artstation/toolkit.py","symbol":"resources","anchor":"def resources(library, key):","summary":"Share verified PNGs and UI Toolkit assets across both delivery routes."},
-        {"id":"canvas","file":"web/panels.js","symbol":"createScreen","anchor":"function createScreen(summary) {","summary":"Bind the canvas, distinct PNG grid and byte count, per-material actions and on-demand layer tree to one panel ID."},
-        {"id":"states","file":"web/panels.js","symbol":"drawStates","anchor":"function drawStates() {","summary":"Render image-only state buttons with filenames on hover and keep the active thumbnail visible."},
-        {"id":"preview-mode","file":"web/panels.js","symbol":"display","anchor":"function display() {","summary":"Synchronize the preview switch, visible layers, slider position and layer count."},
-        {"id":"sheet","file":"artstation/splitting.py","symbol":"split","anchor":"def split(library, image_id, spec, *, preview=False):","summary":"Handle non-UI sprite sheets separately."}
+        {
+          "id": "atlas",
+          "file": "artstation/atlases.py",
+          "symbol": "describe",
+          "anchor": "def describe(library, key):",
+          "summary": "Read ordered states and distinct textures with local placements."
+        },
+        {
+          "id": "atlas-run",
+          "file": "artstation/atlas_split.py",
+          "symbol": "run",
+          "anchor": "def run(library, key, renderer, recipe=None, *, workers=3, resume=False):",
+          "summary": "Validate a joint screen or popup plan and generate each shared design once."
+        },
+        {
+          "id": "process",
+          "file": "artstation/panels.py",
+          "symbol": "process",
+          "anchor": "def process(library, key, token, renderer, *, workers=3, plan=None):",
+          "summary": "Check the source plan, generate unique artwork concurrently and resume incomplete parts."
+        },
+        {
+          "id": "art",
+          "file": "artstation/panels.py",
+          "symbol": "art_info",
+          "anchor": "def art_info(data, part, source):",
+          "summary": "Place native textures from their painted bounds."
+        },
+        {
+          "id": "rebuild",
+          "file": "artstation/panels.py",
+          "symbol": "rebuild",
+          "anchor": "def rebuild(library, key, request, *, folder=None):",
+          "summary": "Rebuild offline from reviewed IDs and verified native PNGs, sharing button plates across controls and panels with undo."
+        },
+        {
+          "id": "codex",
+          "file": "artstation/codex_panel.py",
+          "symbol": "Codex.execute",
+          "anchor": "def execute(self, data, panel, prompt, planning, *, additional=(), schema_override=None):",
+          "summary": "Isolate a Codex plan or native image run."
+        },
+        {
+          "id": "plan",
+          "file": "artstation/codex_panel.py",
+          "symbol": "Codex.analyze",
+          "anchor": "def analyze(self, data, panel, *, record=None):",
+          "summary": "Analyze a full source independently and record the prompt, proposal and aligned plan before generation."
+        },
+        {
+          "id": "panel-history",
+          "file": "artstation/reviews.py",
+          "symbol": "history",
+          "anchor": "def history(library, key):",
+          "summary": "Read local panel history, exact prompts and reviewed snapshots by source ID."
+        },
+        {
+          "id": "replay",
+          "file": "artstation/replay.py",
+          "symbol": "check",
+          "anchor": "def check(library, path):",
+          "summary": "Replay verified sources and PNGs in a fresh catalog and compare layer slots, controls and pixels."
+        },
+        {
+          "id": "delete-panel",
+          "file": "artstation/panel_cleanup.py",
+          "symbol": "delete_panel",
+          "anchor": "def delete_panel(library, key, request):",
+          "summary": "Delete one confirmed panel, transfer shared PNGs and remove its private files and records."
+        },
+        {
+          "id": "assembly",
+          "file": "artstation/layers.py",
+          "symbol": "assembly_order",
+          "anchor": "def assembly_order(panel):",
+          "summary": "Plan background-first reveal steps in screen rows without changing PSD stacking."
+        },
+        {
+          "id": "preview-layer",
+          "file": "artstation/toolkit.py",
+          "symbol": "preview_layer",
+          "anchor": "def preview_layer(library, key):",
+          "summary": "Render the preview with the same image placement and text pixels as the PSD."
+        },
+        {
+          "id": "fixed-background",
+          "file": "artstation/toolkit.py",
+          "symbol": "fixed_background",
+          "anchor": "def fixed_background(library, panel, selection):",
+          "summary": "Combine reviewed static PNGs at PSD coordinates without sampling the reference. Keep placements and source art reversible."
+        },
+        {
+          "id": "import",
+          "file": "artstation/layers.py",
+          "symbol": "import_document",
+          "anchor": "def import_document(library, raw, name):",
+          "summary": "Retain Photoshop originals and project layer slots onto the source canvas."
+        },
+        {
+          "id": "inventory",
+          "file": "artstation/photoshop.py",
+          "symbol": "inventory",
+          "anchor": "def inventory(raw, source_sha, member=None, material=None):",
+          "summary": "Bind Photoshop slots and pixel hashes to a document revision."
+        },
+        {
+          "id": "pack",
+          "file": "artstation/exchange.py",
+          "symbol": "collection",
+          "anchor": "def collection(library, ids):",
+          "summary": "Package independent layout instances and verify each source and PSD."
+        },
+        {
+          "id": "photoshop",
+          "file": "artstation/toolkit.py",
+          "symbol": "photoshop",
+          "anchor": "def photoshop(library, key):",
+          "summary": "Download one PSD with the reference, placed layers, raster labels and transparent pending slots."
+        },
+        {
+          "id": "handoff",
+          "file": "artstation/toolkit.py",
+          "symbol": "resources",
+          "anchor": "def resources(library, key):",
+          "summary": "Share verified PNGs and UI Toolkit assets across both delivery routes."
+        },
+        {
+          "id": "canvas",
+          "file": "web/panels.js",
+          "symbol": "createScreen",
+          "anchor": "function createScreen(summary) {",
+          "summary": "Bind the canvas, distinct PNG grid and byte count, per-material actions and on-demand layer tree to one panel ID."
+        },
+        {
+          "id": "states",
+          "file": "web/panels.js",
+          "symbol": "drawStates",
+          "anchor": "function drawStates() {",
+          "summary": "Render image-only state buttons with filenames on hover and keep the active thumbnail visible."
+        },
+        {
+          "id": "preview-mode",
+          "file": "web/panels.js",
+          "symbol": "display",
+          "anchor": "function display() {",
+          "summary": "Synchronize the preview switch, visible layers, slider position and layer count."
+        },
+        {
+          "id": "sheet",
+          "file": "artstation/splitting.py",
+          "symbol": "split",
+          "anchor": "def split(library, image_id, spec, *, preview=False):",
+          "summary": "Handle non-UI sprite sheets separately."
+        }
       ]
     },
     {
       "id": "interface",
       "summary": "Gallery, loopback API and command line.",
       "document": "skills/ai-index/structure.md",
-      "sources": ["web/app.js", "web/gallery.js", "web/common.js", "web/app.css", "web/index.html", "web/mark.svg", "station.py", "artstation/commands.py", "artstation/server.py"],
-      "dependencies": [{"module":"library","reason":"Read collections and update references."},{"module":"generation","reason":"Submit jobs."},{"module":"split","reason":"Inspect panels and export game assets."}],
+      "sources": [
+        "web/app.js",
+        "web/gallery.js",
+        "web/common.js",
+        "web/app.css",
+        "web/index.html",
+        "web/mark.svg",
+        "station.py",
+        "artstation/commands.py",
+        "artstation/server.py"
+      ],
+      "dependencies": [
+        {
+          "module": "library",
+          "reason": "Read collections and update references."
+        },
+        {
+          "module": "generation",
+          "reason": "Submit jobs."
+        },
+        {
+          "module": "split",
+          "reason": "Inspect panels and export game assets."
+        }
+      ],
       "code_targets": [
-        {"id":"route","file":"artstation/server.py","symbol":"Handler.dispatch","anchor":"def dispatch(self):","summary":"Validate local requests and route images by ID."},
-        {"id":"main","file":"station.py","symbol":"main","anchor":"def main(args):","summary":"Select storage and run the requested operation."},
-        {"id":"commands","file":"artstation/commands.py","symbol":"run","anchor":"def run(library, action, arguments):","summary":"Resolve local inputs before dispatching a style command."},
-        {"id":"workspace","file":"web/app.js","symbol":"showWorkspace","anchor":"function showWorkspace() {","summary":"Switch views in one document and retain each workspace's local state."},
-        {"id":"identity","file":"web/common.js","symbol":"bindIdentity","anchor":"function bindIdentity(button, {type, name, id, notify}) {","summary":"Copy the exact collection or split panel ID as plain text."},
-        {"id":"gallery","file":"web/gallery.js","symbol":"createPanel","anchor":"function createPanel(id) {","summary":"Bind the collection header, independent ID and menu actions, and on-demand history to a style ID."},
-        {"id":"expansion","file":"web/gallery.js","symbol":"setExpanded","anchor":"function setExpanded(open) {","summary":"Toggle the reference row from the header. Show a numeric history button only while open with results. Closing also resets history."},
-        {"id":"history-toggle","file":"web/gallery.js","symbol":"setHistory","anchor":"function setHistory(open) {","summary":"Toggle generated images from the independent count button. Discard outdated requests on close."},
-        {"id":"references","file":"web/gallery.js","symbol":"renderSources","anchor":"function renderSources() {","summary":"Keep references in one horizontal row with a persistent add button. The picker, drop and paste share an upload path."},
-        {"id":"cards","file":"web/gallery.js","symbol":"renderCards","anchor":"function renderCards(row, images) {","summary":"Render compact references and one smaller thumbnail per result in a separate row."},
-        {"id":"scroll","file":"web/gallery.js","symbol":"syncArrows","anchor":"function syncArrows(row) {","summary":"Compare content width with the whole strip. Show controls outside the images only when the row overflows."},
-        {"id":"preview","file":"web/gallery.js","symbol":"view","anchor":"function view(current, item) {","summary":"Show the filename, pixel dimensions and image actions above the preview. Remove references reversibly and confirm deletion of generated files."},
-        {"id":"comparison","file":"web/gallery.js","symbol":"setupComparison","anchor":"function setupComparison(card, item) {","summary":"Switch a result between its generated image and original or ordered references."},
-        {"id":"result-actions","file":"web/gallery.js","symbol":"resultActions","anchor":"function resultActions(item) {","summary":"Offer steps, prompts and confirmed deletion in the thumbnail menu, plus manual comparison for touch and keyboard."},
-        {"id":"record","file":"web/gallery.js","symbol":"showRecord","anchor":"function showRecord(record) {","summary":"Switch between edits of the same input, inspect the steps and copy the prompts."}
+        {
+          "id": "route",
+          "file": "artstation/server.py",
+          "symbol": "Handler.dispatch",
+          "anchor": "def dispatch(self):",
+          "summary": "Validate local requests and route images by ID."
+        },
+        {
+          "id": "main",
+          "file": "station.py",
+          "symbol": "main",
+          "anchor": "def main(args):",
+          "summary": "Select storage and run the requested operation."
+        },
+        {
+          "id": "commands",
+          "file": "artstation/commands.py",
+          "symbol": "run",
+          "anchor": "def run(library, action, arguments):",
+          "summary": "Resolve local inputs before dispatching a style command."
+        },
+        {
+          "id": "workspace",
+          "file": "web/app.js",
+          "symbol": "showWorkspace",
+          "anchor": "function showWorkspace() {",
+          "summary": "Switch views in one document and retain each workspace's local state."
+        },
+        {
+          "id": "identity",
+          "file": "web/common.js",
+          "symbol": "bindIdentity",
+          "anchor": "export function bindIdentity(button, {type, name, id, notify}) {",
+          "summary": "Copy the exact collection or split panel ID as plain text."
+        },
+        {
+          "id": "gallery",
+          "file": "web/gallery.js",
+          "symbol": "createPanel",
+          "anchor": "function createPanel(id) {",
+          "summary": "Bind the collection header, independent ID and menu actions, and on-demand history to a style ID."
+        },
+        {
+          "id": "expansion",
+          "file": "web/gallery.js",
+          "symbol": "setExpanded",
+          "anchor": "function setExpanded(open) {",
+          "summary": "Toggle the reference row from the header. Show a numeric history button only while open with results. Closing also resets history."
+        },
+        {
+          "id": "history-toggle",
+          "file": "web/gallery.js",
+          "symbol": "setHistory",
+          "anchor": "function setHistory(open) {",
+          "summary": "Toggle generated images from the independent count button. Discard outdated requests on close."
+        },
+        {
+          "id": "references",
+          "file": "web/gallery.js",
+          "symbol": "renderSources",
+          "anchor": "function renderSources() {",
+          "summary": "Keep references in one horizontal row with a persistent add button. The picker, drop and paste share an upload path."
+        },
+        {
+          "id": "cards",
+          "file": "web/gallery.js",
+          "symbol": "renderCards",
+          "anchor": "function renderCards(row, images) {",
+          "summary": "Render compact references and one smaller thumbnail per result in a separate row."
+        },
+        {
+          "id": "scroll",
+          "file": "web/gallery.js",
+          "symbol": "syncArrows",
+          "anchor": "function syncArrows(row) {",
+          "summary": "Compare content width with the whole strip. Show controls outside the images only when the row overflows."
+        },
+        {
+          "id": "preview",
+          "file": "web/gallery.js",
+          "symbol": "view",
+          "anchor": "function view(current, item) {",
+          "summary": "Show the filename, pixel dimensions and image actions above the preview. Remove references reversibly and confirm deletion of generated files."
+        },
+        {
+          "id": "comparison",
+          "file": "web/gallery.js",
+          "symbol": "setupComparison",
+          "anchor": "function setupComparison(card, item) {",
+          "summary": "Switch a result between its generated image and original or ordered references."
+        },
+        {
+          "id": "result-actions",
+          "file": "web/gallery.js",
+          "symbol": "resultActions",
+          "anchor": "function resultActions(item) {",
+          "summary": "Offer steps, prompts and confirmed deletion in the thumbnail menu, plus manual comparison for touch and keyboard."
+        },
+        {
+          "id": "record",
+          "file": "web/gallery.js",
+          "symbol": "showRecord",
+          "anchor": "function showRecord(record) {",
+          "summary": "Switch between edits of the same input, inspect the steps and copy the prompts."
+        }
       ]
     },
     {
-      "id":"verification",
-      "summary":"Runtime tests, setup and portable guidance.",
-      "document":"skills/ai-index/verification.md",
-      "sources":["skills/testing-skill", "skills/ai-index", "README.md", "VERSION", "AGENTS.md", "LICENSE", "requirements.txt", ".gitignore", "scripts/companion_update.py"],
-      "dependencies":[{"module":"interface","reason":"Verify the same routes used by the gallery."}],
-      "code_targets":[{"id":"daily-update","file":"scripts/companion_update.py","symbol":"check_daily","anchor":"def check_daily(root, name, *, cloned=False):","summary":"Share the first-use check across gallery and UI Split."},
-        {"id":"native","file":"skills/testing-skill/tests/test_panels.py","symbol":"PanelTests.test_native_art_and_placement","anchor":"def test_native_art_and_placement(self):","summary":"Verify native texture identity, manifest, UXML, USS and PSD."},
-        {"id":"roundtrip","file":"skills/testing-skill/tests/test_station.py","symbol":"StationTests.test_source_canvas_roundtrip","anchor":"def test_source_canvas_roundtrip(self):","summary":"Compare reopened layers and reconstructed pixels with the exact source."}]
+      "id": "verification",
+      "summary": "Runtime tests, setup and portable guidance.",
+      "document": "skills/ai-index/verification.md",
+      "sources": [
+        "skills/testing-skill",
+        "skills/ai-index",
+        "README.md",
+        "VERSION",
+        "AGENTS.md",
+        "LICENSE",
+        "requirements.txt",
+        ".gitignore",
+        "scripts/companion_update.py"
+      ],
+      "dependencies": [
+        {
+          "module": "interface",
+          "reason": "Verify the same routes used by the gallery."
+        }
+      ],
+      "code_targets": [
+        {
+          "id": "daily-update",
+          "file": "scripts/companion_update.py",
+          "symbol": "check_daily",
+          "anchor": "def check_daily(root, name, *, cloned=False):",
+          "summary": "Share the first-use check across gallery and UI Split."
+        },
+        {
+          "id": "native",
+          "file": "skills/testing-skill/tests/test_panels.py",
+          "symbol": "PanelTests.test_native_art_and_placement",
+          "anchor": "def test_native_art_and_placement(self):",
+          "summary": "Verify native texture identity, manifest, UXML, USS and PSD."
+        },
+        {
+          "id": "roundtrip",
+          "file": "skills/testing-skill/tests/test_station.py",
+          "symbol": "StationTests.test_source_canvas_roundtrip",
+          "anchor": "def test_source_canvas_roundtrip(self):",
+          "summary": "Compare reopened layers and reconstructed pixels with the exact source."
+        }
+      ]
     }
   ]
 }
